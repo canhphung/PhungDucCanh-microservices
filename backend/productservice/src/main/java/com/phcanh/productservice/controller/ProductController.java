@@ -1,0 +1,80 @@
+package com.phcanh.productservice.controller;
+
+import com.phcanh.productservice.entity.Product;
+import com.phcanh.productservice.entity.ProductImage;
+import com.phcanh.productservice.service.ProductService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ *   GET    /api/products?keyword=&categoryId=   => danh sách / tìm kiếm
+ *   GET    /api/products/{id}                   => chi tiết (kèm category, brand, images)
+ *   POST   /api/products                        => thêm mới
+ *   PUT    /api/products/{id}                   => cập nhật
+ *   DELETE /api/products/{id}                   => xóa (xóa luôn ảnh)
+ *   POST   /api/products/{id}/images            => thêm ảnh
+ *   DELETE /api/products/{id}/images/{imageId}  => xóa ảnh
+ */
+@RestController
+@RequestMapping("/api/products")
+public class ProductController {
+
+    private final ProductService service;
+
+    public ProductController(ProductService service) {
+        this.service = service;
+    }
+
+    // @RequestParam(required = false): tham số ?keyword=... có thể có hoặc không
+    @GetMapping
+    public List<Product> search(@RequestParam(required = false) String keyword,
+                                @RequestParam(required = false) Long categoryId) {
+        return service.search(keyword, categoryId);
+    }
+
+    @GetMapping("/{id}")
+    public Product getById(@PathVariable Long id) {
+        return service.getById(id);
+    }
+
+    @PostMapping
+    public ResponseEntity<Product> create(@Valid @RequestBody Product product) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(product));
+    }
+
+    @PutMapping("/{id}")
+    public Product update(@PathVariable Long id, @Valid @RequestBody Product product) {
+        return service.update(id, product);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/images")
+    public ResponseEntity<ProductImage> addImage(@PathVariable Long id,
+                                                 @Valid @RequestBody ProductImage image) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.addImage(id, image));
+    }
+
+    @DeleteMapping("/{id}/images/{imageId}")
+    public ResponseEntity<Void> deleteImage(@PathVariable Long id,
+                                            @PathVariable Long imageId) {
+        service.deleteImage(id, imageId);
+        return ResponseEntity.noContent().build();
+    }
+}
