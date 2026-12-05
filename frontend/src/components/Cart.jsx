@@ -1,58 +1,48 @@
+import { useCart } from "../context/CartContext";
 import { formatPrice } from "../utils/format";
 
-/** Giỏ hàng: các biến thể đã chọn, tổng tiền dự kiến, thông tin giao hàng và nút đặt hàng. */
-export default function Cart({
-  items, onQuantityChange, onRemove,
-  shippingAddress, onAddressChange, note, onNoteChange,
-  onOrder, loading,
-}) {
+/** Danh sách biến thể đã chọn và tổng tiền dự kiến. */
+export default function Cart() {
+  const { items, updateQuantity, remove } = useCart();
   // Chỉ là tổng dự kiến; giá cuối cùng do Order Service lấy từ Product Service
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
-  return (
-    <aside className="cart">
-      <h2>Giỏ hàng</h2>
+  if (items.length === 0) return <p className="muted">Giỏ hàng trống.</p>;
 
-      {items.length === 0 ? (
-        <p className="muted">Chưa chọn sản phẩm nào.</p>
-      ) : (
-        <ul>
+  return (
+    <>
+      <table>
+        <thead>
+          <tr>
+            <th>Sản phẩm</th><th>Size</th><th>Màu</th>
+            <th className="num">Đơn giá</th><th>Số lượng</th><th className="num">Thành tiền</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
           {items.map((i) => (
-            <li key={i.variantId}>
-              <div>
-                <strong>{i.productName}</strong>
-                <p className="muted">Size {i.size} · {i.color} · {formatPrice(i.price)}</p>
-              </div>
-              <div className="cart-row">
+            <tr key={i.variantId}>
+              <td>{i.productName}</td>
+              <td>{i.size}</td>
+              <td>{i.color}</td>
+              <td className="num">{formatPrice(i.price)}</td>
+              <td>
                 <input
+                  className="qty"
                   type="number"
                   min="1"
                   max={i.stock}
                   value={i.quantity}
                   aria-label={`Số lượng ${i.productName} size ${i.size}`}
-                  onChange={(e) => onQuantityChange(i.variantId, e.target.value)}
+                  onChange={(e) => updateQuantity(i.variantId, e.target.value)}
                 />
-                <button className="link" onClick={() => onRemove(i.variantId)}>Xóa</button>
-              </div>
-            </li>
+              </td>
+              <td className="num">{formatPrice(i.price * i.quantity)}</td>
+              <td><button className="link" onClick={() => remove(i.variantId)}>Xóa</button></td>
+            </tr>
           ))}
-        </ul>
-      )}
-
+        </tbody>
+      </table>
       <p className="total">Tổng dự kiến: <strong>{formatPrice(total)}</strong></p>
-
-      <label>
-        Địa chỉ nhận hàng
-        <input value={shippingAddress} onChange={(e) => onAddressChange(e.target.value)} maxLength={255} />
-      </label>
-      <label>
-        Ghi chú
-        <input value={note} onChange={(e) => onNoteChange(e.target.value)} maxLength={255} />
-      </label>
-
-      <button onClick={onOrder} disabled={loading || items.length === 0}>
-        {loading ? "Đang đặt hàng..." : "Đặt hàng"}
-      </button>
-    </aside>
+    </>
   );
 }

@@ -47,7 +47,10 @@ export default function OrderSuccessPage() {
         </tfoot>
       </table>
 
-      <Link to="/products">Tiếp tục mua sắm</Link>
+      <div className="actions">
+        <Link to="/orders">Xem đơn hàng của tôi</Link>
+        <Link to="/products">Tiếp tục mua sắm</Link>
+      </div>
     </>
   );
 }

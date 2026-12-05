@@ -3,8 +3,17 @@ import ClientLayout from "../layouts/ClientLayout";
 import AdminLayout from "../layouts/AdminLayout";
 import HomePage from "../pages/client/HomePage";
 import ProductListPage from "../pages/client/ProductListPage";
+import ProductDetailPage from "../pages/client/ProductDetailPage";
+import CartPage from "../pages/client/CartPage";
 import OrderSuccessPage from "../pages/client/OrderSuccessPage";
+import MyOrdersPage from "../pages/client/MyOrdersPage";
 import DashboardPage from "../pages/admin/DashboardPage";
+import CatalogPage from "../pages/admin/CatalogPage";
+import ProductAdminPage from "../pages/admin/ProductAdminPage";
+import ProductVariantsPage from "../pages/admin/ProductVariantsPage";
+import OrderAdminPage from "../pages/admin/OrderAdminPage";
+import { categoryService } from "../services/categoryService";
+import { brandService } from "../services/brandService";
 
 export default function AppRoutes() {
   return (
@@ -12,11 +21,19 @@ export default function AppRoutes() {
       <Route element={<ClientLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/products" element={<ProductListPage />} />
+        <Route path="/products/:id" element={<ProductDetailPage />} />
+        <Route path="/cart" element={<CartPage />} />
         <Route path="/order-success" element={<OrderSuccessPage />} />
+        <Route path="/orders" element={<MyOrdersPage />} />
       </Route>
 
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="categories" element={<CatalogPage key="categories" title="Loại giày" description="Nhóm giày theo công dụng. Không xóa được loại đang có mẫu giày." service={categoryService} />} />
+        <Route path="brands" element={<CatalogPage key="brands" title="Thương hiệu" description="Không xóa được thương hiệu đang có mẫu giày." service={brandService} />} />
+        <Route path="products" element={<ProductAdminPage />} />
+        <Route path="products/:id" element={<ProductVariantsPage />} />
+        <Route path="orders" element={<OrderAdminPage />} />
       </Route>
     </Routes>
   );

@@ -2,7 +2,7 @@ package com.phcanh.productservice.controller;
 
 import com.phcanh.productservice.dto.ProductRequest;
 import com.phcanh.productservice.dto.ProductResponse;
-import com.phcanh.productservice.entity.ProductImage;
+import com.phcanh.productservice.dto.ImageRequest;
 import com.phcanh.productservice.service.ProductService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -67,8 +67,8 @@ public class ProductController {
     }
 
     @PostMapping("/{id}/images")
-    public ResponseEntity<ProductImage> addImage(@PathVariable Long id,
-                                                 @Valid @RequestBody ProductImage image) {
+    public ResponseEntity<ProductResponse.Image> addImage(@PathVariable Long id,
+                                                 @Valid @RequestBody ImageRequest image) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addImage(id, image));
     }
 

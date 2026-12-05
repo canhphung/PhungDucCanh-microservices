@@ -1,5 +1,6 @@
 package com.phcanh.orderservice.service;
 
+import com.phcanh.orderservice.dto.CartItemRequest;
 import com.phcanh.orderservice.entity.Cart;
 import com.phcanh.orderservice.entity.CartItem;
 import com.phcanh.orderservice.exception.ResourceNotFoundException;
@@ -32,26 +33,21 @@ public class CartService {
      * Đã có ĐÚNG biến thể đó thì cộng dồn; cùng mẫu nhưng khác size là 2 dòng riêng.
      */
     @Transactional
-    public Cart addItem(Long customerId, CartItem data) {
-        if (data.getProductId() == null || data.getVariantId() == null
-                || data.getQuantity() == null || data.getQuantity() <= 0) {
-            throw new IllegalArgumentException("productId, variantId và quantity (> 0) là bắt buộc");
-        }
-
+    public Cart addItem(Long customerId, CartItemRequest data) {
         Cart cart = getByCustomer(customerId);
 
         CartItem existing = cart.getItems().stream()
-                .filter(i -> i.getVariantId().equals(data.getVariantId()))
+                .filter(i -> i.getVariantId().equals(data.variantId()))
                 .findFirst()
                 .orElse(null);
 
         if (existing != null) {
-            existing.setQuantity(existing.getQuantity() + data.getQuantity());
+            existing.setQuantity(existing.getQuantity() + data.quantity());
         } else {
             CartItem item = new CartItem();
-            item.setProductId(data.getProductId());
-            item.setVariantId(data.getVariantId());
-            item.setQuantity(data.getQuantity());
+            item.setProductId(data.productId());
+            item.setVariantId(data.variantId());
+            item.setQuantity(data.quantity());
             item.setCart(cart); // gán quan hệ ngược (field cart bị @JsonIgnore)
             cart.getItems().add(item);
         }

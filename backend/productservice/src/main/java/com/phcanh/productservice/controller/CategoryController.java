@@ -1,6 +1,7 @@
 package com.phcanh.productservice.controller;
 
-import com.phcanh.productservice.entity.Category;
+import com.phcanh.productservice.dto.CategoryRequest;
+import com.phcanh.productservice.dto.CategoryResponse;
 import com.phcanh.productservice.service.CategoryService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -36,26 +37,26 @@ public class CategoryController {
     }
 
     @GetMapping
-    public List<Category> getAll() {
+    public List<CategoryResponse> getAll() {
         return service.getAll();
     }
 
     // @PathVariable: lấy {id} trên URL
     @GetMapping("/{id}")
-    public Category getById(@PathVariable Long id) {
+    public CategoryResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     // @RequestBody: đọc JSON trong body thành object Category
     // @Valid: kiểm tra các annotation @NotBlank... trong Category
     @PostMapping
-    public ResponseEntity<Category> create(@Valid @RequestBody Category category) {
-        Category created = service.create(category);
+    public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryRequest category) {
+        CategoryResponse created = service.create(category);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
-    public Category update(@PathVariable Long id, @Valid @RequestBody Category category) {
+    public CategoryResponse update(@PathVariable Long id, @Valid @RequestBody CategoryRequest category) {
         return service.update(id, category);
     }
 

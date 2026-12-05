@@ -1,6 +1,7 @@
 package com.phcanh.orderservice.service;
 
 import com.phcanh.orderservice.client.ProductClient;
+import com.phcanh.orderservice.dto.OrderInfoRequest;
 import com.phcanh.orderservice.dto.OrderItemRequest;
 import com.phcanh.orderservice.dto.OrderRequest;
 import com.phcanh.orderservice.dto.OrderResponse;
@@ -39,17 +40,23 @@ public class OrderService {
      * GET /api/orders?customerId=1    => đơn của 1 khách
      * GET /api/orders?status=PENDING  => lọc theo trạng thái
      */
-    public List<Order> getAll(Long customerId, OrderStatus status) {
+    public List<OrderResponse> getAll(Long customerId, OrderStatus status) {
+        List<Order> orders;
         if (customerId != null) {
-            return repository.findByCustomerId(customerId);
+            orders = repository.findByCustomerId(customerId);
+        } else if (status != null) {
+            orders = repository.findByStatus(status);
+        } else {
+            orders = repository.findAll();
         }
-        if (status != null) {
-            return repository.findByStatus(status);
-        }
-        return repository.findAll();
+        return orders.stream().map(this::toResponse).toList();
     }
 
-    public Order getById(Long id) {
+    public OrderResponse getById(Long id) {
+        return toResponse(findEntity(id));
+    }
+
+    private Order findEntity(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy đơn hàng id = " + id));
@@ -136,30 +143,30 @@ public class OrderService {
     }
 
     /** Chỉ sửa địa chỉ và ghi chú, khi đơn còn PENDING. */
-    public Order updateInfo(Long id, Order data) {
-        Order order = getById(id);
+    public OrderResponse updateInfo(Long id, OrderInfoRequest data) {
+        Order order = findEntity(id);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalArgumentException("Chỉ sửa được đơn hàng đang chờ xử lý");
         }
-        order.setShippingAddress(data.getShippingAddress());
-        order.setNote(data.getNote());
-        return repository.save(order);
+        order.setShippingAddress(data.shippingAddress());
+        order.setNote(data.note());
+        return toResponse(repository.save(order));
     }
 
     /** Đổi trạng thái đơn. Đơn đã COMPLETED/CANCELLED thì không đổi được nữa. */
-    public Order updateStatus(Long id, OrderStatus status) {
-        Order order = getById(id);
+    public OrderResponse updateStatus(Long id, OrderStatus status) {
+        Order order = findEntity(id);
         if (order.getStatus() == OrderStatus.COMPLETED
                 || order.getStatus() == OrderStatus.CANCELLED) {
             throw new IllegalArgumentException("Đơn hàng đã kết thúc, không thể đổi trạng thái");
         }
         order.setStatus(status);
-        return repository.save(order);
+        return toResponse(repository.save(order));
     }
 
     /** Chỉ xóa đơn đang chờ hoặc đã hủy. */
     public void delete(Long id) {
-        Order order = getById(id);
+        Order order = findEntity(id);
         if (order.getStatus() != OrderStatus.PENDING
                 && order.getStatus() != OrderStatus.CANCELLED) {
             throw new IllegalArgumentException("Chỉ xóa được đơn đang chờ hoặc đã hủy");

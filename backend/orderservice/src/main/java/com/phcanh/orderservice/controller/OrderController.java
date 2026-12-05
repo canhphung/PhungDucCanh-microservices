@@ -3,7 +3,7 @@ package com.phcanh.orderservice.controller;
 import com.phcanh.orderservice.dto.OrderRequest;
 import com.phcanh.orderservice.dto.OrderResponse;
 import com.phcanh.orderservice.dto.VariantResponse;
-import com.phcanh.orderservice.entity.Order;
+import com.phcanh.orderservice.dto.OrderInfoRequest;
 import com.phcanh.orderservice.entity.OrderStatus;
 import com.phcanh.orderservice.service.OrderService;
 import jakarta.validation.Valid;
@@ -42,7 +42,7 @@ public class OrderController {
     }
 
     @GetMapping
-    public List<Order> getAll(@RequestParam(required = false) Long customerId,
+    public List<OrderResponse> getAll(@RequestParam(required = false) Long customerId,
                               @RequestParam(required = false) OrderStatus status) {
         return service.getAll(customerId, status);
     }
@@ -53,7 +53,7 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public Order getById(@PathVariable Long id) {
+    public OrderResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
@@ -63,13 +63,13 @@ public class OrderController {
     }
 
     @PutMapping("/{id}")
-    public Order updateInfo(@PathVariable Long id, @RequestBody Order order) {
+    public OrderResponse updateInfo(@PathVariable Long id, @Valid @RequestBody OrderInfoRequest order) {
         return service.updateInfo(id, order);
     }
 
     // PATCH: cập nhật 1 phần (chỉ trạng thái)
     @PatchMapping("/{id}/status")
-    public Order updateStatus(@PathVariable Long id, @RequestParam OrderStatus status) {
+    public OrderResponse updateStatus(@PathVariable Long id, @RequestParam OrderStatus status) {
         return service.updateStatus(id, status);
     }
 

@@ -1,6 +1,7 @@
 package com.phcanh.productservice.controller;
 
-import com.phcanh.productservice.entity.Brand;
+import com.phcanh.productservice.dto.BrandRequest;
+import com.phcanh.productservice.dto.BrandResponse;
 import com.phcanh.productservice.service.BrandService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -27,22 +28,22 @@ public class BrandController {
     }
 
     @GetMapping
-    public List<Brand> getAll() {
+    public List<BrandResponse> getAll() {
         return service.getAll();
     }
 
     @GetMapping("/{id}")
-    public Brand getById(@PathVariable Long id) {
+    public BrandResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<Brand> create(@Valid @RequestBody Brand brand) {
+    public ResponseEntity<BrandResponse> create(@Valid @RequestBody BrandRequest brand) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(brand));
     }
 
     @PutMapping("/{id}")
-    public Brand update(@PathVariable Long id, @Valid @RequestBody Brand brand) {
+    public BrandResponse update(@PathVariable Long id, @Valid @RequestBody BrandRequest brand) {
         return service.update(id, brand);
     }
 

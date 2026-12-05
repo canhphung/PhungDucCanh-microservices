@@ -1,5 +1,6 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.dto.ImageRequest;
 import com.phcanh.productservice.dto.ProductRequest;
 import com.phcanh.productservice.dto.ProductResponse;
 import com.phcanh.productservice.dto.VariantResponse;
@@ -79,13 +80,14 @@ public class ProductService {
 
     // ================== Ảnh sản phẩm ==================
 
-    public ProductImage addImage(Long productId, ProductImage data) {
+    public ProductResponse.Image addImage(Long productId, ImageRequest data) {
         Product product = findEntity(productId); // sản phẩm không có => 404
 
         ProductImage image = new ProductImage();
-        image.setImageUrl(data.getImageUrl());
+        image.setImageUrl(data.imageUrl().trim());
         image.setProduct(product); // gán quan hệ bằng code (vì field product bị @JsonIgnore)
-        return imageRepository.save(image);
+        ProductImage saved = imageRepository.save(image);
+        return new ProductResponse.Image(saved.getId(), saved.getImageUrl());
     }
 
     public void deleteImage(Long productId, Long imageId) {
@@ -128,7 +130,7 @@ public class ProductService {
         target.setDescription(source.description());
         target.setPrice(source.price());
         target.setActive(source.active() != null ? source.active() : true);
-        target.setCategory(source.categoryId() != null ? categoryService.getById(source.categoryId()) : null);
-        target.setBrand(source.brandId() != null ? brandService.getById(source.brandId()) : null);
+        target.setCategory(source.categoryId() != null ? categoryService.findEntity(source.categoryId()) : null);
+        target.setBrand(source.brandId() != null ? brandService.findEntity(source.brandId()) : null);
     }
 }

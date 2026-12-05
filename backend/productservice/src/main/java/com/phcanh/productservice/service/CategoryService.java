@@ -1,5 +1,7 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.dto.CategoryRequest;
+import com.phcanh.productservice.dto.CategoryResponse;
 import com.phcanh.productservice.entity.Category;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.CategoryRepository;
@@ -16,45 +18,50 @@ public class CategoryService {
 
     private final CategoryRepository repository;
 
-    // Dependency Injection qua constructor: Spring tự truyền CategoryRepository vào
     public CategoryService(CategoryRepository repository) {
         this.repository = repository;
     }
 
-    public List<Category> getAll() {
-        return repository.findAll();
+    public List<CategoryResponse> getAll() {
+        return repository.findAll().stream().map(CategoryResponse::from).toList();
     }
 
-    public Category getById(Long id) {
+    public CategoryResponse getById(Long id) {
+        return CategoryResponse.from(findEntity(id));
+    }
+
+    /** Lấy Entity để dùng nội bộ (ProductService gán category cho mẫu giày). Không có => 404. */
+    public Category findEntity(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy loại sản phẩm id = " + id));
     }
 
-    public Category create(Category data) {
-        if (repository.existsByName(data.getName())) {
+    public CategoryResponse create(CategoryRequest data) {
+        String name = data.name().trim();
+        if (repository.existsByName(name)) {
             throw new IllegalArgumentException("Tên loại sản phẩm đã tồn tại");
         }
-        data.setId(null); // không cho client tự đặt id
-        return repository.save(data);
+        Category category = new Category();
+        category.setName(name);
+        category.setDescription(data.description());
+        return CategoryResponse.from(repository.save(category));
     }
 
-    public Category update(Long id, Category data) {
-        Category category = getById(id); // không có => 404
-
+    public CategoryResponse update(Long id, CategoryRequest data) {
+        Category category = findEntity(id);
+        String name = data.name().trim();
         // Đổi sang tên khác mà tên đó đã có => báo lỗi
-        if (!category.getName().equals(data.getName())
-                && repository.existsByName(data.getName())) {
+        if (!category.getName().equals(name) && repository.existsByName(name)) {
             throw new IllegalArgumentException("Tên loại sản phẩm đã tồn tại");
         }
-
-        category.setName(data.getName());
-        category.setDescription(data.getDescription());
-        return repository.save(category); // có id => UPDATE
+        category.setName(name);
+        category.setDescription(data.description());
+        return CategoryResponse.from(repository.save(category));
     }
 
+    // Còn mẫu giày tham chiếu => DB báo lỗi, GlobalExceptionHandler trả 409
     public void delete(Long id) {
-        Category category = getById(id);
-        repository.delete(category);
+        repository.delete(findEntity(id));
     }
 }

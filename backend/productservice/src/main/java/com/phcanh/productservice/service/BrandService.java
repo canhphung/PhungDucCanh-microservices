@@ -1,5 +1,7 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.dto.BrandRequest;
+import com.phcanh.productservice.dto.BrandResponse;
 import com.phcanh.productservice.entity.Brand;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.BrandRepository;
@@ -7,6 +9,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+/**
+ * Tầng Service: chứa logic nghiệp vụ (kiểm tra dữ liệu, báo lỗi),
+ * gọi Repository để đọc/ghi DB. Controller KHÔNG gọi Repository trực tiếp.
+ */
 @Service
 public class BrandService {
 
@@ -16,37 +22,46 @@ public class BrandService {
         this.repository = repository;
     }
 
-    public List<Brand> getAll() {
-        return repository.findAll();
+    public List<BrandResponse> getAll() {
+        return repository.findAll().stream().map(BrandResponse::from).toList();
     }
 
-    public Brand getById(Long id) {
+    public BrandResponse getById(Long id) {
+        return BrandResponse.from(findEntity(id));
+    }
+
+    /** Lấy Entity để dùng nội bộ (ProductService gán brand cho mẫu giày). Không có => 404. */
+    public Brand findEntity(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy thương hiệu id = " + id));
     }
 
-    public Brand create(Brand data) {
-        if (repository.existsByName(data.getName())) {
+    public BrandResponse create(BrandRequest data) {
+        String name = data.name().trim();
+        if (repository.existsByName(name)) {
             throw new IllegalArgumentException("Tên thương hiệu đã tồn tại");
         }
-        data.setId(null);
-        return repository.save(data);
+        Brand brand = new Brand();
+        brand.setName(name);
+        brand.setDescription(data.description());
+        return BrandResponse.from(repository.save(brand));
     }
 
-    public Brand update(Long id, Brand data) {
-        Brand brand = getById(id);
-        if (!brand.getName().equals(data.getName())
-                && repository.existsByName(data.getName())) {
+    public BrandResponse update(Long id, BrandRequest data) {
+        Brand brand = findEntity(id);
+        String name = data.name().trim();
+        // Đổi sang tên khác mà tên đó đã có => báo lỗi
+        if (!brand.getName().equals(name) && repository.existsByName(name)) {
             throw new IllegalArgumentException("Tên thương hiệu đã tồn tại");
         }
-        brand.setName(data.getName());
-        brand.setDescription(data.getDescription());
-        return repository.save(brand);
+        brand.setName(name);
+        brand.setDescription(data.description());
+        return BrandResponse.from(repository.save(brand));
     }
 
+    // Còn mẫu giày tham chiếu => DB báo lỗi, GlobalExceptionHandler trả 409
     public void delete(Long id) {
-        Brand brand = getById(id);
-        repository.delete(brand);
+        repository.delete(findEntity(id));
     }
 }

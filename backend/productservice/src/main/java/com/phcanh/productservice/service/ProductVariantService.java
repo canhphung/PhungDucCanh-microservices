@@ -1,5 +1,6 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.dto.VariantRequest;
 import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductVariant;
@@ -38,15 +39,16 @@ public class ProductVariantService {
                         "Không tìm thấy biến thể id = " + id));
     }
 
-    public VariantResponse create(Long productId, ProductVariant data) {
+    public VariantResponse create(Long productId, VariantRequest data) {
         Product product = productService.findEntity(productId);
 
-        if (repository.existsBySku(data.getSku())) {
+        String sku = data.sku().trim().toUpperCase();
+        if (repository.existsBySku(sku)) {
             throw new IllegalArgumentException("SKU đã tồn tại");
         }
-        if (repository.existsByProductIdAndSizeAndColor(productId, data.getSize(), data.getColor())) {
+        if (repository.existsByProductIdAndSizeAndColor(productId, data.size().trim(), data.color().trim())) {
             throw new IllegalArgumentException(
-                    "Mẫu giày đã có size " + data.getSize() + " màu " + data.getColor());
+                    "Mẫu giày đã có size " + data.size() + " màu " + data.color());
         }
 
         ProductVariant variant = new ProductVariant();
@@ -55,18 +57,17 @@ public class ProductVariantService {
         return VariantResponse.from(repository.save(variant));
     }
 
-    public VariantResponse update(Long productId, Long variantId, ProductVariant data) {
+    public VariantResponse update(Long productId, Long variantId, VariantRequest data) {
         ProductVariant variant = getOfProduct(productId, variantId);
 
-        if (!variant.getSku().equals(data.getSku()) && repository.existsBySku(data.getSku())) {
+        String sku = data.sku().trim().toUpperCase();
+        if (!variant.getSku().equals(sku) && repository.existsBySku(sku)) {
             throw new IllegalArgumentException("SKU đã tồn tại");
         }
-        boolean changedSizeOrColor = !variant.getSize().equals(data.getSize())
-                || !variant.getColor().equals(data.getColor());
-        if (changedSizeOrColor
-                && repository.existsByProductIdAndSizeAndColor(productId, data.getSize(), data.getColor())) {
-            throw new IllegalArgumentException(
-                    "Mẫu giày đã có size " + data.getSize() + " màu " + data.getColor());
+        String size = data.size().trim(), color = data.color().trim();
+        boolean changedSizeOrColor = !variant.getSize().equals(size) || !variant.getColor().equals(color);
+        if (changedSizeOrColor && repository.existsByProductIdAndSizeAndColor(productId, size, color)) {
+            throw new IllegalArgumentException("Mẫu giày đã có size " + size + " màu " + color);
         }
 
         copyFields(variant, data);
@@ -89,12 +90,12 @@ public class ProductVariantService {
         return variant;
     }
 
-    private void copyFields(ProductVariant target, ProductVariant source) {
-        target.setSize(source.getSize().trim());
-        target.setColor(source.getColor().trim());
-        target.setSku(source.getSku().trim().toUpperCase());
-        target.setPrice(source.getPrice()); // null = dùng giá mẫu giày
-        target.setQuantity(source.getQuantity() != null ? source.getQuantity() : 0);
-        target.setActive(source.getActive() != null ? source.getActive() : true);
+    private void copyFields(ProductVariant target, VariantRequest source) {
+        target.setSize(source.size().trim());
+        target.setColor(source.color().trim());
+        target.setSku(source.sku().trim().toUpperCase());
+        target.setPrice(source.price()); // null = dùng giá mẫu giày
+        target.setQuantity(source.quantity() != null ? source.quantity() : 0);
+        target.setActive(source.active() != null ? source.active() : true);
     }
 }

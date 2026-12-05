@@ -1,7 +1,7 @@
 package com.phcanh.productservice.controller;
 
 import com.phcanh.productservice.dto.VariantResponse;
-import com.phcanh.productservice.entity.ProductVariant;
+import com.phcanh.productservice.dto.VariantRequest;
 import com.phcanh.productservice.service.ProductVariantService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -43,14 +43,14 @@ public class ProductVariantController {
 
     @PostMapping("/products/{productId}/variants")
     public ResponseEntity<VariantResponse> create(@PathVariable Long productId,
-                                                 @Valid @RequestBody ProductVariant variant) {
+                                                 @Valid @RequestBody VariantRequest variant) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(productId, variant));
     }
 
     @PutMapping("/products/{productId}/variants/{variantId}")
     public VariantResponse update(@PathVariable Long productId,
                                  @PathVariable Long variantId,
-                                 @Valid @RequestBody ProductVariant variant) {
+                                 @Valid @RequestBody VariantRequest variant) {
         return service.update(productId, variantId, variant);
     }
 
