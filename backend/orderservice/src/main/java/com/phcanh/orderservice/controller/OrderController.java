@@ -1,5 +1,7 @@
 package com.phcanh.orderservice.controller;
 
+import com.phcanh.orderservice.dto.OrderRequest;
+import com.phcanh.orderservice.dto.OrderResponse;
 import com.phcanh.orderservice.dto.VariantResponse;
 import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderStatus;
@@ -23,7 +25,7 @@ import java.util.List;
 /**
  *   GET    /api/orders?customerId=&status=        => danh sách / lọc
  *   GET    /api/orders/{id}                       => chi tiết (kèm items)
- *   POST   /api/orders                            => tạo đơn (kèm items)
+ *   POST   /api/orders                            => đặt hàng (gọi Product Service lấy giá)
  *   PUT    /api/orders/{id}                       => sửa địa chỉ, ghi chú
  *   PATCH  /api/orders/{id}/status?status=...     => đổi trạng thái
  *   DELETE /api/orders/{id}                       => xóa đơn
@@ -56,8 +58,8 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<Order> create(@Valid @RequestBody Order order) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(order));
+    public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody OrderRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createOrder(request));
     }
 
     @PutMapping("/{id}")
