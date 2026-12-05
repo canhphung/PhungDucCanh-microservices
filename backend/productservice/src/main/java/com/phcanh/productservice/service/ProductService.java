@@ -1,5 +1,8 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.dto.ProductRequest;
+import com.phcanh.productservice.dto.ProductResponse;
+import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductImage;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
@@ -33,44 +36,51 @@ public class ProductService {
      * GET /api/products?keyword=galaxy   => tìm theo tên
      * GET /api/products?categoryId=1     => lọc theo loại
      */
-    public List<Product> search(String keyword, Long categoryId) {
+    public List<ProductResponse> search(String keyword, Long categoryId) {
+        List<Product> products;
         if (keyword != null && !keyword.isBlank()) {
-            return repository.findByNameContainingIgnoreCase(keyword);
+            products = repository.findByNameContainingIgnoreCase(keyword);
+        } else if (categoryId != null) {
+            products = repository.findByCategoryId(categoryId);
+        } else {
+            products = repository.findAll();
         }
-        if (categoryId != null) {
-            return repository.findByCategoryId(categoryId);
-        }
-        return repository.findAll();
+        return products.stream().map(this::toResponse).toList();
     }
 
-    public Product getById(Long id) {
+    public ProductResponse getById(Long id) {
+        return toResponse(findEntity(id));
+    }
+
+    /** Lấy Entity để dùng nội bộ (ProductVariantService, ảnh). Không có => 404. */
+    public Product findEntity(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy sản phẩm id = " + id));
     }
 
-    public Product create(Product data) {
+    public ProductResponse create(ProductRequest data) {
         Product product = new Product();
         copyFields(product, data);
-        return repository.save(product);
+        return toResponse(repository.save(product));
     }
 
-    public Product update(Long id, Product data) {
-        Product product = getById(id);
+    public ProductResponse update(Long id, ProductRequest data) {
+        Product product = findEntity(id);
         copyFields(product, data); // danh sách ảnh và biến thể giữ nguyên
-        return repository.save(product);
+        return toResponse(repository.save(product));
     }
 
     @Transactional
     public void delete(Long id) {
-        Product product = getById(id);
+        Product product = findEntity(id);
         repository.delete(product); // cascade = ALL => ảnh và biến thể bị xóa theo
     }
 
     // ================== Ảnh sản phẩm ==================
 
     public ProductImage addImage(Long productId, ProductImage data) {
-        Product product = getById(productId); // sản phẩm không có => 404
+        Product product = findEntity(productId); // sản phẩm không có => 404
 
         ProductImage image = new ProductImage();
         image.setImageUrl(data.getImageUrl());
@@ -89,29 +99,36 @@ public class ProductService {
 
     // ================== Hàm phụ ==================
 
+    private ProductResponse toResponse(Product p) {
+        return new ProductResponse(
+                p.getId(),
+                p.getName(),
+                p.getDescription(),
+                p.getPrice(),
+                p.getActive(),
+                p.getCategory() != null ? p.getCategory().getId() : null,
+                p.getCategory() != null ? p.getCategory().getName() : null,
+                p.getBrand() != null ? p.getBrand().getId() : null,
+                p.getBrand() != null ? p.getBrand().getName() : null,
+                p.getImages().stream()
+                        .map(img -> new ProductResponse.Image(img.getId(), img.getImageUrl()))
+                        .toList(),
+                p.getVariants().stream().map(VariantResponse::from).toList()
+        );
+    }
+
     /**
      * Chép dữ liệu client gửi lên vào entity.
      * Category và Brand được TÌM LẠI trong DB theo id:
      *  - id sai => 404
      *  - client không thể sửa tên Category/Brand thông qua API Product
      */
-    private void copyFields(Product target, Product source) {
-        target.setName(source.getName());
-        target.setDescription(source.getDescription());
-        target.setPrice(source.getPrice());
-        // quantity đã chuyển sang ProductVariant (tồn kho theo size/màu)
-        target.setActive(source.getActive() != null ? source.getActive() : true);
-
-        if (source.getCategory() != null && source.getCategory().getId() != null) {
-            target.setCategory(categoryService.getById(source.getCategory().getId()));
-        } else {
-            target.setCategory(null);
-        }
-
-        if (source.getBrand() != null && source.getBrand().getId() != null) {
-            target.setBrand(brandService.getById(source.getBrand().getId()));
-        } else {
-            target.setBrand(null);
-        }
+    private void copyFields(Product target, ProductRequest source) {
+        target.setName(source.name().trim());
+        target.setDescription(source.description());
+        target.setPrice(source.price());
+        target.setActive(source.active() != null ? source.active() : true);
+        target.setCategory(source.categoryId() != null ? categoryService.getById(source.categoryId()) : null);
+        target.setBrand(source.brandId() != null ? brandService.getById(source.brandId()) : null);
     }
 }

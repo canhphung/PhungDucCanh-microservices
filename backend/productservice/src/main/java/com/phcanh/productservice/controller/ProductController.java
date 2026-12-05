@@ -1,6 +1,7 @@
 package com.phcanh.productservice.controller;
 
-import com.phcanh.productservice.entity.Product;
+import com.phcanh.productservice.dto.ProductRequest;
+import com.phcanh.productservice.dto.ProductResponse;
 import com.phcanh.productservice.entity.ProductImage;
 import com.phcanh.productservice.service.ProductService;
 import jakarta.validation.Valid;
@@ -39,23 +40,23 @@ public class ProductController {
 
     // @RequestParam(required = false): tham số ?keyword=... có thể có hoặc không
     @GetMapping
-    public List<Product> search(@RequestParam(required = false) String keyword,
+    public List<ProductResponse> search(@RequestParam(required = false) String keyword,
                                 @RequestParam(required = false) Long categoryId) {
         return service.search(keyword, categoryId);
     }
 
     @GetMapping("/{id}")
-    public Product getById(@PathVariable Long id) {
+    public ProductResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<Product> create(@Valid @RequestBody Product product) {
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductRequest product) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(product));
     }
 
     @PutMapping("/{id}")
-    public Product update(@PathVariable Long id, @Valid @RequestBody Product product) {
+    public ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductRequest product) {
         return service.update(id, product);
     }
 

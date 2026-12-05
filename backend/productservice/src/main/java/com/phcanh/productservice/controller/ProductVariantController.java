@@ -1,5 +1,6 @@
 package com.phcanh.productservice.controller;
 
+import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.ProductVariant;
 import com.phcanh.productservice.service.ProductVariantService;
 import jakarta.validation.Valid;
@@ -36,18 +37,18 @@ public class ProductVariantController {
     }
 
     @GetMapping("/products/{productId}/variants")
-    public List<ProductVariant> getByProduct(@PathVariable Long productId) {
+    public List<VariantResponse> getByProduct(@PathVariable Long productId) {
         return service.getByProduct(productId);
     }
 
     @PostMapping("/products/{productId}/variants")
-    public ResponseEntity<ProductVariant> create(@PathVariable Long productId,
+    public ResponseEntity<VariantResponse> create(@PathVariable Long productId,
                                                  @Valid @RequestBody ProductVariant variant) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(productId, variant));
     }
 
     @PutMapping("/products/{productId}/variants/{variantId}")
-    public ProductVariant update(@PathVariable Long productId,
+    public VariantResponse update(@PathVariable Long productId,
                                  @PathVariable Long variantId,
                                  @Valid @RequestBody ProductVariant variant) {
         return service.update(productId, variantId, variant);
@@ -61,7 +62,7 @@ public class ProductVariantController {
     }
 
     @GetMapping("/variants/{id}")
-    public ProductVariant getById(@PathVariable Long id) {
+    public VariantResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 }

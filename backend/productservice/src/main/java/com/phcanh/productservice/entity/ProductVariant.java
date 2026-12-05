@@ -74,17 +74,6 @@ public class ProductVariant {
     @JsonIgnore
     private Product product;
 
-    // ===== Các giá trị chỉ để HIỂN THỊ trong JSON (không phải cột DB) =====
-    // Order Service (Lab 03) gọi GET /api/variants/{id} sẽ có đủ thông tin này.
-
-    public Long getProductId() {
-        return product != null ? product.getId() : null;
-    }
-
-    public String getProductName() {
-        return product != null ? product.getName() : null;
-    }
-
     // Giá bán thực tế: có giá riêng thì dùng, không thì lấy giá mẫu giày
     public BigDecimal getFinalPrice() {
         if (price != null) return price;

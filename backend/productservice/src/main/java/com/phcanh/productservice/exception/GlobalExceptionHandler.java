@@ -38,7 +38,9 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(f -> errors.put(f.getField(), f.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, errors);
+        ResponseEntity<Map<String, Object>> response = build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ");
+        response.getBody().put("errors", errors);
+        return response;
     }
 
     // 409 - vi phạm ràng buộc DB (trùng unique, xóa dữ liệu đang được bảng khác tham chiếu)
