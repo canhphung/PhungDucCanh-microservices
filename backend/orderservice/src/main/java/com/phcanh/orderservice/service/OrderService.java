@@ -1,5 +1,7 @@
 package com.phcanh.orderservice.service;
 
+import com.phcanh.orderservice.client.ProductClient;
+import com.phcanh.orderservice.dto.VariantResponse;
 import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderItem;
 import com.phcanh.orderservice.entity.OrderStatus;
@@ -15,9 +17,16 @@ import java.util.List;
 public class OrderService {
 
     private final OrderRepository repository;
+    private final ProductClient productClient;
 
-    public OrderService(OrderRepository repository) {
+    public OrderService(OrderRepository repository, ProductClient productClient) {
         this.repository = repository;
+        this.productClient = productClient;
+    }
+
+    /** Lấy thông tin biến thể từ Product Service (kiểm tra giao tiếp giữa 2 service). */
+    public VariantResponse getVariant(Long variantId) {
+        return productClient.getVariant(variantId);
     }
 
     /**

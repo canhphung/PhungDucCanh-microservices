@@ -4,6 +4,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -33,12 +36,34 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(f -> errors.put(f.getField(), f.getDefaultMessage()));
-        return build(HttpStatus.BAD_REQUEST, errors);
+        ResponseEntity<Map<String, Object>> response = build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ");
+        response.getBody().put("errors", errors);
+        return response;
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException e) {
         return build(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc đang được sử dụng");
+    }
+
+    // ===== Lỗi khi gọi Service khác bằng RestClient =====
+
+    // 503 - Product Service chưa khởi động / không kết nối được
+    @ExceptionHandler(ResourceAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleServiceUnavailable(ResourceAccessException e) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối đến Service phụ thuộc");
+    }
+
+    // 404 - Service khác trả về 404 (không tìm thấy biến thể)
+    @ExceptionHandler(HttpClientErrorException.NotFound.class)
+    public ResponseEntity<Map<String, Object>> handleRemoteNotFound(HttpClientErrorException.NotFound e) {
+        return build(HttpStatus.NOT_FOUND, "Không tìm thấy dữ liệu tại Service phụ thuộc");
+    }
+
+    // 502 - Service khác trả về lỗi không mong đợi (4xx khác, 5xx)
+    @ExceptionHandler(RestClientResponseException.class)
+    public ResponseEntity<Map<String, Object>> handleBadGateway(RestClientResponseException e) {
+        return build(HttpStatus.BAD_GATEWAY, "Service phụ thuộc trả về lỗi: " + e.getStatusCode().value());
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, Object message) {
