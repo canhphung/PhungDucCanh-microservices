@@ -56,16 +56,42 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối đến Service phụ thuộc");
     }
 
-    // 404 - Service khác trả về 404 (không tìm thấy biến thể)
-    @ExceptionHandler(HttpClientErrorException.NotFound.class)
-    public ResponseEntity<Map<String, Object>> handleRemoteNotFound(HttpClientErrorException.NotFound e) {
-        return build(HttpStatus.NOT_FOUND, "Không tìm thấy dữ liệu tại Service phụ thuộc");
+    // 503 - Service phụ thuộc lỗi, kèm message riêng (vd "Không kiểm tra được mã giảm giá, vui lòng thử lại")
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnavailable(ServiceUnavailableException e) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    // 400/404/409 từ Service khác: chuyển tiếp nguyên message (và errors) để khách đọc được,
+    // vd "Không tìm thấy biến thể id = 9", "Không tìm thấy địa chỉ"
+    @ExceptionHandler(HttpClientErrorException.class)
+    public ResponseEntity<Map<String, Object>> handleRemoteClientError(HttpClientErrorException e) {
+        int code = e.getStatusCode().value();
+        if (code != 400 && code != 404 && code != 409) {
+            return handleBadGateway(e);
+        }
+        Map<?, ?> remote = readBody(e);
+        Object message = remote != null && remote.get("message") != null
+                ? remote.get("message") : "Service phụ thuộc trả về lỗi: " + code;
+        ResponseEntity<Map<String, Object>> response = build(HttpStatus.valueOf(code), message);
+        if (remote != null && remote.get("errors") != null) {
+            response.getBody().put("errors", remote.get("errors"));
+        }
+        return response;
     }
 
     // 502 - Service khác trả về lỗi không mong đợi (4xx khác, 5xx)
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<Map<String, Object>> handleBadGateway(RestClientResponseException e) {
         return build(HttpStatus.BAD_GATEWAY, "Service phụ thuộc trả về lỗi: " + e.getStatusCode().value());
+    }
+
+    private Map<?, ?> readBody(RestClientResponseException e) {
+        try {
+            return e.getResponseBodyAs(Map.class);
+        } catch (RuntimeException notJson) {
+            return null; // body rỗng hoặc không phải JSON
+        }
     }
 
     // 400 - body không phải JSON hợp lệ (thiếu dấu, sai kiểu dữ liệu, enum sai...)

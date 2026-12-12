@@ -46,14 +46,48 @@ public class Order {
     @Column(nullable = false, length = 20)
     private OrderStatus status = OrderStatus.PENDING;
 
+    // Mã giảm giá đã áp dụng (null = không dùng mã). Đơn cũ trước khi có Promotion: subtotal/discount null
+    @Column(name = "voucher_code", length = 30)
+    private String voucherCode;
+
+    @Column(precision = 15, scale = 2)
+    private BigDecimal subtotal;
+
+    @Column(name = "discount_amount", precision = 15, scale = 2)
+    private BigDecimal discountAmount;
+
+    // Số khách phải trả = subtotal - discountAmount
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
+
+    // Bản chụp từ Customer Service lúc đặt hàng: đổi sổ địa chỉ sau này không làm đổi đơn cũ
+    @Column(name = "receiver_name", length = 100)
+    private String receiverName;
+
+    @Column(name = "receiver_phone", length = 20)
+    private String receiverPhone;
 
     @Column(name = "shipping_address", length = 255)
     private String shippingAddress;
 
     @Column(length = 255)
     private String note;
+
+    @Column(name = "cancel_reason", length = 255)
+    private String cancelReason;
+
+    // null = đơn tạo trước khi có Payment, xử lý như COD
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", length = 20)
+    private PaymentMethod paymentMethod;
+
+    // Thời điểm đã thu tiền: online khi Payment gọi /paid, COD khi giao xong (COMPLETED)
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    // Giao dịch online đã thanh toán đơn này (để /paid gọi lại cùng giao dịch trả 200)
+    @Column(name = "payment_id")
+    private Long paymentId;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

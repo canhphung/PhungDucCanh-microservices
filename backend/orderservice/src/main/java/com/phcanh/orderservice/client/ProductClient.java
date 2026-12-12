@@ -2,8 +2,12 @@ package com.phcanh.orderservice.client;
 
 import com.phcanh.orderservice.dto.VariantResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+
+import java.util.Collection;
+import java.util.List;
 
 /**
  * Gọi API của Product Service bằng RestClient (đồng bộ: chờ kết quả rồi mới chạy tiếp).
@@ -21,7 +25,15 @@ public class ProductClient {
                 .build();
     }
 
-    // Khách mua theo biến thể size/màu nên Order lấy thông tin và giá của biến thể
+    // Lấy nhiều biến thể trong 1 lần gọi; thiếu id nào thì Product trả 404
+    public List<VariantResponse> getVariants(Collection<Long> variantIds) {
+        return restClient.get()
+                .uri(b -> b.path("/api/variants").queryParam("ids", variantIds.toArray()).build())
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+    }
+
+    // Endpoint test của Lab 03 (GET /api/orders/variant/{id})
     public VariantResponse getVariant(Long variantId) {
         return restClient.get()
                 .uri("/api/variants/{id}", variantId)

@@ -1,34 +1,63 @@
 package com.phcanh.orderservice.service;
 
+import com.phcanh.orderservice.client.CustomerClient;
+import com.phcanh.orderservice.client.InventoryClient;
+import com.phcanh.orderservice.client.PaymentClient;
 import com.phcanh.orderservice.client.ProductClient;
+import com.phcanh.orderservice.client.PromotionClient;
+import com.phcanh.orderservice.dto.CancelOrderRequest;
 import com.phcanh.orderservice.dto.OrderInfoRequest;
 import com.phcanh.orderservice.dto.OrderItemRequest;
+import com.phcanh.orderservice.dto.OrderPaidRequest;
 import com.phcanh.orderservice.dto.OrderRequest;
 import com.phcanh.orderservice.dto.OrderResponse;
+import com.phcanh.orderservice.dto.ShippingInfoResponse;
 import com.phcanh.orderservice.dto.VariantResponse;
 import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderItem;
 import com.phcanh.orderservice.entity.OrderStatus;
+import com.phcanh.orderservice.entity.PaymentMethod;
 import com.phcanh.orderservice.exception.ResourceNotFoundException;
 import com.phcanh.orderservice.repository.OrderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
 
     private final OrderRepository repository;
     private final ProductClient productClient;
+    private final CustomerClient customerClient;
+    private final InventoryClient inventoryClient;
+    private final PromotionClient promotionClient;
+    private final PaymentClient paymentClient;
 
-    public OrderService(OrderRepository repository, ProductClient productClient) {
+    public OrderService(OrderRepository repository, ProductClient productClient, CustomerClient customerClient,
+                        InventoryClient inventoryClient, PromotionClient promotionClient, PaymentClient paymentClient) {
         this.repository = repository;
         this.productClient = productClient;
+        this.customerClient = customerClient;
+        this.inventoryClient = inventoryClient;
+        this.promotionClient = promotionClient;
+        this.paymentClient = paymentClient;
     }
+
+    // Chuyển trạng thái Admin được làm bằng PATCH /status. Hủy đơn đi qua POST /cancel để trả hàng về kho.
+    private static final Map<OrderStatus, OrderStatus> NEXT_STATUS = Map.of(
+            OrderStatus.PENDING, OrderStatus.CONFIRMED,
+            OrderStatus.CONFIRMED, OrderStatus.SHIPPING,
+            OrderStatus.SHIPPING, OrderStatus.COMPLETED);
 
     /** Lấy thông tin biến thể từ Product Service (kiểm tra giao tiếp giữa 2 service). */
     public VariantResponse getVariant(Long variantId) {
@@ -56,6 +85,11 @@ public class OrderService {
         return toResponse(findEntity(id));
     }
 
+    private Order lock(Long id) {
+        return repository.lockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng id = " + id));
+    }
+
     private Order findEntity(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -63,40 +97,56 @@ public class OrderService {
     }
 
     /**
-     * Quy trình đặt hàng (Order gọi Product Service):
-     *  1. Với từng dòng: gọi Product Service lấy biến thể (tên, size, màu, giá hiện tại)
-     *  2. Kiểm tra biến thể còn bán và đủ tồn kho
-     *  3. Tính thành tiền, tổng tiền (giá do server lấy, không tin client)
-     *  4. Lưu Order PENDING + các OrderItem (chụp lại tên, size, màu, đơn giá)
-     * @Transactional: lỗi giữa chừng thì không lưu gì cả.
+     * Quy trình đặt hàng (Order gọi Customer, Product, Promotion, Inventory):
+     *  1. Customer: khách bị khóa thì từ chối; chụp người nhận + địa chỉ vào đơn
+     *  2. Product (1 lần cho mọi biến thể): tên, size, màu, giá hiện tại; biến thể/mẫu ngừng bán thì từ chối
+     *  3. Có mã: Promotion validate, mã không dùng được thì dừng trước khi lưu đơn
+     *  4. Lưu Order PENDING (saveAndFlush để có orderId)
+     *  5. Có mã: Promotion redeem ghi lượt dùng, trả số tiền giảm cuối cùng
+     *  6. Inventory giữ hàng cho orderId: đủ hết hoặc không giữ gì, thiếu hàng => 409 "... chỉ còn n đôi"
+     * @Transactional: bước nào lỗi thì đơn không được lưu; lượt mã/hàng đã giữ ở service khác được trả lại.
      */
     @Transactional
     public OrderResponse createOrder(OrderRequest request) {
-        Order order = new Order();
-        order.setCustomerId(request.customerId());
-        order.setShippingAddress(request.shippingAddress());
-        order.setNote(request.note());
-        order.setStatus(OrderStatus.PENDING);
+        ShippingInfoResponse shipping;
+        try {
+            shipping = customerClient.getShippingInfo(request.customerId(), request.addressId());
+        } catch (HttpClientErrorException.NotFound e) {
+            // Khách/địa chỉ không tồn tại là yêu cầu đặt hàng sai => 400, giữ nguyên message của Customer
+            Map<?, ?> body = e.getResponseBodyAs(Map.class);
+            throw new IllegalArgumentException(body != null && body.get("message") != null
+                    ? body.get("message").toString() : "Không tìm thấy khách hàng hoặc địa chỉ");
+        }
+        if ("LOCKED".equals(shipping.status())) {
+            throw new IllegalArgumentException("Tài khoản đã bị khóa, không thể đặt hàng");
+        }
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
         Set<Long> seen = new HashSet<>();
-
         for (OrderItemRequest input : request.items()) {
             if (!seen.add(input.variantId())) {
                 throw new IllegalArgumentException("Biến thể id = " + input.variantId() + " bị lặp trong đơn hàng");
             }
+        }
+        // Gọi Product 1 lần (biến thể không có => 404, Product tắt => 503)
+        Map<Long, VariantResponse> variants = productClient.getVariants(seen).stream()
+                .collect(Collectors.toMap(VariantResponse::id, v -> v));
 
-            // Gọi Product Service (không có => 404, Product Service tắt => 503)
-            VariantResponse variant = productClient.getVariant(input.variantId());
+        Order order = new Order();
+        order.setCustomerId(request.customerId());
+        order.setReceiverName(shipping.receiverName());
+        order.setReceiverPhone(shipping.receiverPhone());
+        order.setShippingAddress(shipping.fullAddress());
+        order.setNote(request.note());
+        order.setPaymentMethod(request.paymentMethod());
+        order.setStatus(OrderStatus.PENDING);
 
-            if (!Boolean.TRUE.equals(variant.active())) {
+        BigDecimal subtotal = BigDecimal.ZERO;
+        List<PromotionClient.Line> voucherLines = new ArrayList<>();
+        for (OrderItemRequest input : request.items()) {
+            VariantResponse variant = variants.get(input.variantId());
+            if (!Boolean.TRUE.equals(variant.active()) || !Boolean.TRUE.equals(variant.productActive())) {
                 throw new IllegalArgumentException(variant.productName() + " size " + variant.size()
                         + " màu " + variant.color() + " đã ngừng bán");
-            }
-            // shortcut: chỉ kiểm tra tồn kho, chưa trừ/giữ hàng; làm khi có Inventory Service
-            if (variant.quantity() == null || variant.quantity() < input.quantity()) {
-                throw new IllegalArgumentException(variant.productName() + " size " + variant.size()
-                        + " màu " + variant.color() + " chỉ còn " + variant.quantity() + " đôi");
             }
 
             OrderItem item = new OrderItem();
@@ -110,12 +160,62 @@ public class OrderService {
             item.setOrder(order); // field "order" bị @JsonIgnore nên phải gán bằng code
             order.getItems().add(item);
 
-            totalAmount = totalAmount.add(variant.finalPrice()
-                    .multiply(BigDecimal.valueOf(input.quantity())));
+            BigDecimal lineTotal = variant.finalPrice().multiply(BigDecimal.valueOf(input.quantity()));
+            subtotal = subtotal.add(lineTotal);
+            voucherLines.add(new PromotionClient.Line(variant.id(), variant.brandId(), variant.categoryId(), lineTotal));
+        }
+        String voucherCode = request.voucherCode() != null && !request.voucherCode().isBlank()
+                ? request.voucherCode().trim().toUpperCase() : null;
+        if (voucherCode != null) {
+            promotionClient.validate(voucherCode, request.customerId(), voucherLines);
+        }
+        order.setSubtotal(subtotal);
+        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setTotalAmount(subtotal);
+        Order saved = repository.saveAndFlush(order); // cascade = ALL => lưu luôn các OrderItem
+
+        if (voucherCode != null) {
+            PromotionClient.Discount discount;
+            try {
+                discount = promotionClient.redeem(voucherCode, request.customerId(), saved.getId(), voucherLines);
+            } catch (ResourceAccessException timeout) {
+                // Promotion có thể đã ghi lượt nhưng trả lời chậm: trả lượt rồi mới rollback đơn
+                releaseVoucherQuietly(saved.getId(), voucherCode, request.customerId());
+                throw timeout;
+            }
+            saved.setVoucherCode(voucherCode);
+            saved.setDiscountAmount(discount.discountAmount());
+            saved.setTotalAmount(subtotal.subtract(discount.discountAmount()));
         }
 
-        order.setTotalAmount(totalAmount);
-        return toResponse(repository.save(order)); // cascade = ALL => lưu luôn các OrderItem
+        List<InventoryClient.Line> lines = request.items().stream()
+                .map(i -> new InventoryClient.Line(i.variantId(), i.quantity())).toList();
+        try {
+            inventoryClient.reserve(saved.getId(), lines);
+        } catch (RuntimeException reserveFailed) {
+            if (reserveFailed instanceof ResourceAccessException) {
+                // Có thể Inventory đã giữ hàng nhưng trả lời chậm: trả lại cho chắc rồi mới rollback đơn
+                // shortcut: release cũng lỗi thì còn hàng giữ mồ côi, Admin release thủ công ORDER/{id}
+                try {
+                    inventoryClient.release(saved.getId());
+                } catch (RuntimeException ignored) {
+                    // giữ lỗi gốc (503) cho khách
+                }
+            }
+            // Đơn sẽ bị rollback nên lượt mã vừa ghi phải trả lại
+            if (voucherCode != null) releaseVoucherQuietly(saved.getId(), voucherCode, request.customerId());
+            throw reserveFailed;
+        }
+        return toResponse(saved);
+    }
+
+    // shortcut: release lỗi thì lượt mã bị giữ cho đơn không tồn tại, Admin xem ở lịch sử mã. Gọi lại release là đủ
+    private void releaseVoucherQuietly(Long orderId, String code, Long customerId) {
+        try {
+            promotionClient.release(orderId, code, customerId);
+        } catch (RuntimeException ignored) {
+            // giữ lỗi gốc cho khách
+        }
     }
 
     private OrderResponse toResponse(Order order) {
@@ -123,10 +223,19 @@ public class OrderService {
                 order.getId(),
                 order.getCustomerId(),
                 order.getStatus(),
+                methodOf(order),
+                // Đơn tạo trước khi có Promotion: tiền hàng = tổng tiền, không giảm
+                order.getSubtotal() != null ? order.getSubtotal() : order.getTotalAmount(),
+                order.getVoucherCode(),
+                order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO,
                 order.getTotalAmount(),
+                order.getReceiverName(),
+                order.getReceiverPhone(),
                 order.getShippingAddress(),
                 order.getNote(),
+                order.getCancelReason(),
                 order.getCreatedAt(),
+                order.getPaidAt(),
                 order.getItems().stream()
                         .map(i -> new OrderResponse.Item(
                                 i.getId(),
@@ -142,6 +251,34 @@ public class OrderService {
         );
     }
 
+    // Đơn tạo trước khi có Payment không có phương thức => coi như COD
+    private static PaymentMethod methodOf(Order order) {
+        return order.getPaymentMethod() != null ? order.getPaymentMethod() : PaymentMethod.COD;
+    }
+
+    /**
+     * Payment báo đã thanh toán online: PENDING -> CONFIRMED, đặt paidAt.
+     * Gọi lại cùng paymentId khi đơn đã CONFIRMED trở đi => trả đơn hiện tại (idempotent).
+     */
+    @Transactional
+    public OrderResponse paid(Long id, OrderPaidRequest request) {
+        Order order = lock(id);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            if (order.getPaidAt() != null && request.paymentId().equals(order.getPaymentId())) return toResponse(order);
+            throw new IllegalArgumentException("Đơn hàng không còn chờ thanh toán");
+        }
+        if (methodOf(order) == PaymentMethod.COD) {
+            throw new IllegalArgumentException("Đơn thanh toán khi nhận hàng không thanh toán online");
+        }
+        if (request.amount().compareTo(order.getTotalAmount()) != 0) {
+            throw new IllegalArgumentException("Số tiền thanh toán không khớp");
+        }
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setPaidAt(LocalDateTime.now());
+        order.setPaymentId(request.paymentId());
+        return toResponse(order);
+    }
+
     /** Chỉ sửa địa chỉ và ghi chú, khi đơn còn PENDING. */
     public OrderResponse updateInfo(Long id, OrderInfoRequest data) {
         Order order = findEntity(id);
@@ -153,23 +290,99 @@ public class OrderService {
         return toResponse(repository.save(order));
     }
 
-    /** Đổi trạng thái đơn. Đơn đã COMPLETED/CANCELLED thì không đổi được nữa. */
+    /**
+     * Admin đổi trạng thái theo đúng thứ tự PENDING -> CONFIRMED -> SHIPPING -> COMPLETED.
+     * Sang SHIPPING thì Inventory xuất kho phần đang giữ; Inventory lỗi thì giữ nguyên trạng thái.
+     */
+    @Transactional
     public OrderResponse updateStatus(Long id, OrderStatus status) {
-        Order order = findEntity(id);
-        if (order.getStatus() == OrderStatus.COMPLETED
-                || order.getStatus() == OrderStatus.CANCELLED) {
-            throw new IllegalArgumentException("Đơn hàng đã kết thúc, không thể đổi trạng thái");
+        Order order = lock(id);
+        if (status == OrderStatus.CANCELLED) {
+            throw new IllegalArgumentException("Hãy dùng chức năng hủy đơn để trả hàng về kho");
+        }
+        if (NEXT_STATUS.get(order.getStatus()) != status) {
+            throw new IllegalArgumentException("Không thể chuyển đơn từ " + order.getStatus() + " sang " + status);
+        }
+        boolean cod = methodOf(order) == PaymentMethod.COD;
+        if (status == OrderStatus.CONFIRMED && !cod) {
+            throw new IllegalArgumentException("Đơn thanh toán online được xác nhận tự động khi khách thanh toán xong");
+        }
+        if (status == OrderStatus.COMPLETED && cod) {
+            // Giao xong = đã thu tiền: Payment xác nhận trước, lỗi thì giữ SHIPPING (503) để Admin thử lại.
+            // Khách chưa tạo giao dịch COD thì bỏ qua bước này
+            for (PaymentClient.Payment p : paymentClient.findPending(order.getId())) {
+                paymentClient.confirm(p.id());
+            }
+            order.setPaidAt(LocalDateTime.now());
+        }
+        if (status == OrderStatus.SHIPPING) {
+            // false = đơn tạo trước khi có Inventory nên không có hàng giữ để xuất; vẫn cho giao như trước đây
+            inventoryClient.commit(order.getId());
         }
         order.setStatus(status);
         return toResponse(repository.save(order));
     }
 
-    /** Chỉ xóa đơn đang chờ hoặc đã hủy. */
+    /**
+     * Hủy đơn và trả hàng đang giữ về kho.
+     * Khách (customerId != null): chỉ đơn PENDING của chính mình. Admin (customerId == null): PENDING hoặc CONFIRMED.
+     * Hủy lại đơn đã hủy thì trả về đơn hiện tại (gọi lại an toàn).
+     */
+    @Transactional
+    public OrderResponse cancel(Long id, CancelOrderRequest request) {
+        Order order = lock(id);
+        Long customerId = request != null ? request.customerId() : null;
+        if (customerId != null && !customerId.equals(order.getCustomerId())) {
+            throw new IllegalArgumentException("Bạn không có quyền hủy đơn này");
+        }
+        switch (order.getStatus()) {
+            case CANCELLED -> {
+                // Hủy lại = thử trả lượt mã lần nữa (lần trước Promotion có thể đang tắt)
+                if (order.getVoucherCode() != null) {
+                    releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
+                }
+                return toResponse(order);
+            }
+            case SHIPPING, COMPLETED -> throw new IllegalArgumentException("Đơn đang giao hoặc đã giao, không thể hủy");
+            case CONFIRMED -> {
+                if (customerId != null) {
+                    throw new IllegalArgumentException("Đơn đã được xác nhận, vui lòng liên hệ cửa hàng để hủy");
+                }
+            }
+            default -> { }
+        }
+        // Đơn đã trả tiền: tạo yêu cầu hoàn TRƯỚC (Payment lỗi => chưa đụng gì, đơn giữ nguyên để thử lại).
+        // Payment idempotent theo orderId nên hủy lại không hoàn 2 lần
+        if (order.getPaidAt() != null) {
+            paymentClient.refundCancelledOrder(order.getId(), order.getTotalAmount(), reasonOf(request, customerId));
+        }
+        // Inventory lỗi => ném ra, đơn giữ nguyên trạng thái để thử lại.
+        // Promotion lỗi thì vẫn hủy (hàng đã về kho, không để đơn còn sống); bấm hủy lại để trả lượt mã
+        inventoryClient.release(order.getId());
+        if (order.getVoucherCode() != null) {
+            releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
+        }
+        order.setStatus(OrderStatus.CANCELLED);
+        order.setCancelReason(reasonOf(request, customerId));
+        return toResponse(repository.save(order));
+    }
+
+    private static String reasonOf(CancelOrderRequest request, Long customerId) {
+        return request != null && request.reason() != null && !request.reason().isBlank()
+                ? request.reason().trim() : (customerId != null ? "Khách hủy đơn" : "Cửa hàng hủy đơn");
+    }
+
+    /** Job hết hạn: chỉ hủy nếu đơn vẫn PENDING lúc khóa (khách có thể vừa thanh toán xong). */
+    @Transactional
+    public void cancelIfPending(Long id, CancelOrderRequest request) {
+        if (lock(id).getStatus() == OrderStatus.PENDING) cancel(id, request);
+    }
+
+    /** Chỉ xóa đơn đã hủy (hàng đã được trả về kho). Đơn đang chờ phải hủy trước. */
     public void delete(Long id) {
         Order order = findEntity(id);
-        if (order.getStatus() != OrderStatus.PENDING
-                && order.getStatus() != OrderStatus.CANCELLED) {
-            throw new IllegalArgumentException("Chỉ xóa được đơn đang chờ hoặc đã hủy");
+        if (order.getStatus() != OrderStatus.CANCELLED) {
+            throw new IllegalArgumentException("Chỉ xóa được đơn đã hủy, hãy hủy đơn trước");
         }
         repository.delete(order); // cascade => xóa luôn chi tiết
     }

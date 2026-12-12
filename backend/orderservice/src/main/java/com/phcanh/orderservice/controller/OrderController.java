@@ -3,6 +3,8 @@ package com.phcanh.orderservice.controller;
 import com.phcanh.orderservice.dto.OrderRequest;
 import com.phcanh.orderservice.dto.OrderResponse;
 import com.phcanh.orderservice.dto.VariantResponse;
+import com.phcanh.orderservice.dto.CancelOrderRequest;
+import com.phcanh.orderservice.dto.OrderPaidRequest;
 import com.phcanh.orderservice.dto.OrderInfoRequest;
 import com.phcanh.orderservice.entity.OrderStatus;
 import com.phcanh.orderservice.service.OrderService;
@@ -71,6 +73,18 @@ public class OrderController {
     @PatchMapping("/{id}/status")
     public OrderResponse updateStatus(@PathVariable Long id, @RequestParam OrderStatus status) {
         return service.updateStatus(id, status);
+    }
+
+    // Hủy đơn (khách hoặc Admin): trả hàng đang giữ về kho. Body có thể bỏ trống
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancel(@PathVariable Long id, @Valid @RequestBody(required = false) CancelOrderRequest request) {
+        return service.cancel(id, request);
+    }
+
+    // (nội bộ) Payment báo đơn đã thanh toán online: PENDING -> CONFIRMED
+    @PostMapping("/{id}/paid")
+    public OrderResponse paid(@PathVariable Long id, @Valid @RequestBody OrderPaidRequest request) {
+        return service.paid(id, request);
     }
 
     @DeleteMapping("/{id}")

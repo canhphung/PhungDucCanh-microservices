@@ -1,6 +1,7 @@
 package com.phcanh.orderservice.dto;
 
 import com.phcanh.orderservice.entity.OrderStatus;
+import com.phcanh.orderservice.entity.PaymentMethod;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -10,10 +11,18 @@ public record OrderResponse(
         Long id,
         Long customerId,
         OrderStatus status,
-        BigDecimal totalAmount,
+        PaymentMethod paymentMethod,
+        BigDecimal subtotal,       // tiền hàng
+        String voucherCode,
+        BigDecimal discountAmount,
+        BigDecimal totalAmount,    // = subtotal - discountAmount
+        String receiverName,
+        String receiverPhone,
         String shippingAddress,
         String note,
+        String cancelReason,
         LocalDateTime createdAt,
+        LocalDateTime paidAt,      // null = chưa thu tiền
         List<Item> items
 ) {
     // Tên, size, màu, đơn giá là bản chụp tại thời điểm mua
