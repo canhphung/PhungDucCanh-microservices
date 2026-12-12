@@ -7,6 +7,9 @@ export const productService = {
     return response.data;
   },
 
+  // Nhiều biến thể 1 lần: [{ id, brandId, categoryId, finalPrice, ... }]
+  getVariants: async (ids) => (await productApi.get("/variants", { params: { ids: ids.join(",") } })).data,
+
   getById: async (id) => {
     const response = await productApi.get(`/products/${id}`);
     return response.data;

@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, ImagePlus, Pencil, Plus, Save, Trash2, Warehouse, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { productService } from "../../services/productService";
-import PageHeader from "../../components/admin/PageHeader";
-import StatusChip from "../../components/admin/StatusChip";
-import ApiError, { getApiError } from "../../components/ApiError";
+import { inventoryService } from "../../services/inventoryService";
+import { getApiError } from "../../components/ApiError";
 import { formatPrice } from "../../utils/format";
-import Icon from "../../components/admin/Icon";
+import ErrorAlert from "../../components/admin/ErrorAlert";
+import Field from "../../components/admin/Field";
+import PageHeader from "../../components/admin/PageHeader";
+import SizeTag from "../../components/admin/SizeTag";
+import StatusChip from "../../components/admin/StatusChip";
 
-const EMPTY = { size: "", color: "", sku: "", price: "", quantity: 0, active: true };
+const EMPTY = { size: "", color: "", sku: "", price: "", active: true };
 
 /** Quản lý biến thể size/màu và ảnh của 1 mẫu giày. */
 export default function ProductVariantsPage() {
@@ -18,19 +28,30 @@ export default function ProductVariantsPage() {
   const [error, setError] = useState(null);
   const [imageUrl, setImageUrl] = useState("");
   const [imageError, setImageError] = useState(null);
+  const [stock, setStock] = useState(null); // { variantId: available }, tồn kho do Inventory quản lý
 
-  const load = () => productService.getById(id).then(setProduct).catch((e) => setError(getApiError(e)));
+  const load = () => {
+    productService.getById(id).then(setProduct).catch((e) => setError(getApiError(e)));
+    inventoryService.getAll({ productId: id })
+      .then((list) => setStock(Object.fromEntries(list.map((s) => [s.variantId, s.available]))))
+      .catch(() => setStock("error"));
+  };
 
   useEffect(() => {
     load();
   }, [id]);
 
-  const set = (field) => (e) =>
-    setForm({ ...form, [field]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
 
   function reset() {
     setForm(EMPTY);
     setEditingId(null);
+    setError(null);
+  }
+
+  function startEdit(v) {
+    setEditingId(v.id);
+    setForm({ size: v.size, color: v.color, sku: v.sku, price: v.price ?? "", active: v.active });
     setError(null);
   }
 
@@ -39,7 +60,6 @@ export default function ProductVariantsPage() {
     const data = {
       ...form,
       price: form.price === "" ? null : Number(form.price), // trống = dùng giá mẫu giày
-      quantity: form.quantity === "" ? null : Number(form.quantity),
     };
     try {
       if (editingId) await productService.updateVariant(id, editingId, data);
@@ -80,80 +100,95 @@ export default function ProductVariantsPage() {
     load();
   }
 
-  if (!product) return <ApiError error={error} />;
+  if (!product) return <ErrorAlert error={error} />;
 
   return (
     <>
-      <Link className="back" to="/admin/products"><Icon name="arrow-left" />Danh sách mẫu giày</Link>
+      <Button asChild variant="link" className="mb-2 px-0">
+        <Link to="/admin/products"><ArrowLeft />Danh sách mẫu giày</Link>
+      </Button>
       <PageHeader
-        group="Danh mục · Mẫu giày"
         title={product.name}
         description={`Giá gốc ${formatPrice(product.price)} · ${product.brandName ?? "Chưa có thương hiệu"} · ${product.categoryName ?? "Chưa có loại"}`}
       />
 
-      <h2>Biến thể size / màu</h2>
-      <form className="panel" onSubmit={handleSubmit}>
-        <h3>{editingId ? `Sửa biến thể #${editingId}` : "Thêm biến thể"}</h3>
-        <div className="form-grid">
-          <label>Size<input value={form.size} onChange={set("size")} /></label>
-          <label>Màu<input value={form.color} onChange={set("color")} /></label>
-          <label>SKU<input value={form.sku} onChange={set("sku")} /></label>
-          <label>Giá riêng (trống = giá gốc)<input type="number" min="1" value={form.price} onChange={set("price")} /></label>
-          <label>Tồn kho<input type="number" min="0" value={form.quantity} onChange={set("quantity")} /></label>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={form.active} onChange={set("active")} /> Đang bán
-        </label>
-        <ApiError error={error} />
-        <div className="actions">
-          <button type="submit">{editingId ? <><Icon name="floppy-disk" />Lưu</> : <><Icon name="plus" />Thêm</>}</button>
-          {editingId && <button type="button" className="secondary" onClick={reset}><Icon name="xmark" />Hủy</button>}
-        </div>
-      </form>
+      <h2 className="mb-4 text-xl font-semibold tracking-tight">Biến thể size / màu</h2>
+      <Card className="mb-6">
+        <CardHeader><CardTitle className="text-lg font-semibold">{editingId ? `Sửa biến thể #${editingId}` : "Thêm biến thể"}</CardTitle></CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={handleSubmit}>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Size"><Input value={form.size} onChange={set("size")} /></Field>
+              <Field label="Màu"><Input value={form.color} onChange={set("color")} /></Field>
+              <Field label="SKU"><Input value={form.sku} onChange={set("sku")} /></Field>
+              <Field label="Giá riêng (trống = giá gốc)"><Input type="number" min="1" value={form.price} onChange={set("price")} /></Field>
+            </div>
+            <Label className="w-fit">
+              <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
+              Đang bán
+            </Label>
+            <ErrorAlert error={error} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit">{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
+              {editingId && <Button type="button" variant="outline" onClick={reset}><X />Hủy</Button>}
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
-      <div className="table-card">
-      <table>
-        <thead>
-          <tr>
-            <th>Size</th><th>Màu</th><th>SKU</th><th className="num">Giá bán</th>
-            <th className="num">Tồn kho</th><th>Trạng thái</th><th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {product.variants.map((v) => (
-            <tr key={v.id}>
-              <td>{v.size}</td>
-              <td>{v.color}</td>
-              <td>{v.sku}</td>
-              <td className="num">{formatPrice(v.finalPrice)}{v.price == null && <span className="muted"> (giá gốc)</span>}</td>
-              <td className="num">{v.quantity}</td>
-              <td><StatusChip active={v.active} /></td>
-              <td className="actions">
-                <button className="secondary small icon-only" aria-label="Sửa" title="Sửa" onClick={() => {
-                  setEditingId(v.id);
-                  setForm({ size: v.size, color: v.color, sku: v.sku, price: v.price ?? "", quantity: v.quantity, active: v.active });
-                  setError(null);
-                }}><Icon name="pen" /></button>
-                <button className="danger small icon-only" aria-label="Xóa" title="Xóa" onClick={() => handleDeleteVariant(v)}><Icon name="trash" /></button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {product.variants.length === 0 && <p className="empty">Chưa có biến thể nào. Khách chỉ mua được khi mẫu giày có ít nhất một size còn hàng.</p>}
-      </div>
+      <Card className="mb-10 py-0">
+        <Table className="[&_td]:px-4 [&_th]:px-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Size</TableHead><TableHead>Màu</TableHead><TableHead>SKU</TableHead><TableHead className="text-right">Giá bán</TableHead>
+              <TableHead className="text-right">Còn bán</TableHead><TableHead>Trạng thái</TableHead>
+              <TableHead className="sticky right-0 bg-card" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {product.variants.map((v) => (
+              <TableRow key={v.id}>
+                <TableCell><SizeTag size={v.size} /></TableCell>
+                <TableCell>{v.color}</TableCell>
+                <TableCell className="text-muted-foreground">{v.sku}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatPrice(v.finalPrice)}{v.price == null && <span className="text-muted-foreground"> (giá gốc)</span>}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{stock === null ? "…" : stock === "error" ? <span className="text-muted-foreground" title="Không kết nối được Kho hàng">—</span> : stock[v.id] ?? <span className="text-muted-foreground">Chưa nhập kho</span>}</TableCell>
+                <TableCell><StatusChip active={v.active} /></TableCell>
+                <TableCell className="sticky right-0 w-0 bg-card">
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="icon-sm" aria-label="Sửa" title="Sửa" onClick={() => startEdit(v)}><Pencil /></Button>
+                    <Button asChild variant="outline" size="icon-sm" aria-label="Nhập/xuất kho" title="Nhập/xuất kho">
+                      <Link to={`/admin/stocks?variantId=${v.id}`}><Warehouse /></Link>
+                    </Button>
+                    <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" onClick={() => handleDeleteVariant(v)}><Trash2 /></Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {product.variants.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có biến thể nào. Thêm biến thể rồi nhập kho ở trang Kho hàng để khách mua được.</p>}
+      </Card>
 
-      <h2 className="section">Ảnh</h2>
-      <form className="panel inline" onSubmit={handleAddImage}>
-        <label>Đường dẫn ảnh<input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." /></label>
-        <button type="submit"><Icon name="image" />Thêm ảnh</button>
-      </form>
-      <ApiError error={imageError} />
-      <div className="thumbs">
+      <h2 className="mb-4 text-xl font-semibold tracking-tight">Ảnh</h2>
+      <Card className="mb-4">
+        <CardContent>
+          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={handleAddImage}>
+            <Field label="Đường dẫn ảnh" className="flex-1">
+              <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
+            </Field>
+            <Button type="submit"><ImagePlus />Thêm ảnh</Button>
+          </form>
+          <ErrorAlert error={imageError} className="mt-4" />
+        </CardContent>
+      </Card>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {product.images.map((img) => (
-          <figure key={img.id}>
-            <img src={img.imageUrl} alt={product.name} />
-            <button className="danger small" onClick={() => handleDeleteImage(img.id)}><Icon name="trash" />Xóa ảnh</button>
+          <figure key={img.id} className="grid gap-2">
+            <img src={img.imageUrl} alt={product.name} className="aspect-[3/2] w-full rounded-lg border bg-card object-cover" />
+            <Button variant="destructive" size="sm" onClick={() => handleDeleteImage(img.id)}><Trash2 />Xóa ảnh</Button>
           </figure>
         ))}
       </div>

@@ -1,75 +1,93 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import "@fortawesome/fontawesome-free/css/all.min.css";
+import { ArrowLeft, Award, CreditCard, Footprints, LayoutDashboard, Menu, Receipt, TicketPercent, Tags, Warehouse } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import "../admin.css";
-import Icon from "../components/admin/Icon";
 
 const NAV = [
-  { label: "Tổng quan", links: [{ to: "/admin", text: "Dashboard", icon: "gauge", end: true }] },
+  { links: [{ to: "/admin", text: "Tổng quan", icon: LayoutDashboard, end: true }] },
   {
     label: "Danh mục",
     links: [
-      { to: "/admin/products", text: "Mẫu giày", icon: "shoe-prints" },
-      { to: "/admin/categories", text: "Loại giày", icon: "tags" },
-      { to: "/admin/brands", text: "Thương hiệu", icon: "copyright" },
+      { to: "/admin/products", text: "Mẫu giày", icon: Footprints },
+      { to: "/admin/categories", text: "Loại giày", icon: Tags },
+      { to: "/admin/brands", text: "Thương hiệu", icon: Award },
     ],
   },
-  { label: "Bán hàng", links: [{ to: "/admin/orders", text: "Đơn hàng", icon: "receipt" }] },
+  {
+    links: [
+      { to: "/admin/orders", text: "Đơn hàng", icon: Receipt },
+      { to: "/admin/stocks", text: "Kho hàng", icon: Warehouse },
+      { to: "/admin/vouchers", text: "Khuyến mãi", icon: TicketPercent },
+      { to: "/admin/payments", text: "Thanh toán", icon: CreditCard },
+    ],
+  },
 ];
+
+const linkClass = ({ isActive }) =>
+  cn(
+    "flex h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&_svg]:size-4",
+    isActive && "bg-primary/10 font-semibold text-primary hover:bg-primary/10 hover:text-primary"
+  );
+
+function Brand() {
+  return (
+    <Link to="/admin" className="block px-3">
+      <strong className="block text-xl font-semibold tracking-tight">Shop Giày</strong>
+      <span className="text-sm text-muted-foreground">Trang quản trị</span>
+    </Link>
+  );
+}
+
+function Nav({ onNavigate }) {
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      {NAV.map((group) => (
+        <nav key={group.links[0].to} aria-label={group.label ?? group.links[0].text} className="grid gap-1">
+          {group.label && <p className="mb-1 px-3 text-xs font-medium text-muted-foreground">{group.label}</p>}
+          {group.links.map(({ to, text, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={linkClass} onClick={onNavigate}>
+              <Icon />{text}
+            </NavLink>
+          ))}
+        </nav>
+      ))}
+      <div className="mt-auto border-t pt-4">
+        <NavLink to="/" className={linkClass}><ArrowLeft />Về trang khách hàng</NavLink>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminLayout() {
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef(null);
-  // Escape đóng ngăn kéo và trả focus về nút mở
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
 
   return (
-    <div className="admin">
-      <header className="topbar">
-        <Link to="/admin" className="brand"><strong>Shop Giày</strong></Link>
-        <button
-          ref={triggerRef}
-          className="secondary small"
-          aria-expanded={open}
-          aria-controls="admin-sidebar"
-          onClick={() => setOpen(!open)}
-        >
-          <Icon name="bars" />Menu
-        </button>
+    <div className="admin min-h-screen bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      {/* Desktop: sidebar cố định */}
+      <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto border-r bg-card px-4 py-6 lg:flex" aria-label="Điều hướng quản trị">
+        <Brand />
+        <Nav />
+      </aside>
+
+      {/* Mobile: topbar + ngăn kéo (Sheet tự lo Escape, khóa focus và trả focus) */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-card px-4 lg:hidden">
+        <Link to="/admin" className="text-lg font-semibold tracking-tight">Shop Giày</Link>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline"><Menu />Menu</Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="admin w-72 gap-6 px-4 py-6">
+            <SheetTitle className="sr-only">Điều hướng quản trị</SheetTitle>
+            <Brand />
+            <Nav onNavigate={() => setOpen(false)} />
+          </SheetContent>
+        </Sheet>
       </header>
 
-      <aside id="admin-sidebar" className={`sidebar${open ? " open" : ""}`} aria-label="Điều hướng quản trị">
-        <Link to="/admin" className="brand">
-          <strong>Shop Giày</strong>
-          <span>Trang quản trị</span>
-        </Link>
-
-        {NAV.map((group) => (
-          <nav key={group.label} className="nav-group" aria-label={group.label}>
-            <p className="nav-label">{group.label}</p>
-            {group.links.map((l) => (
-              <NavLink key={l.to} to={l.to} end={l.end} onClick={() => setOpen(false)}><Icon name={l.icon} />{l.text}</NavLink>
-            ))}
-          </nav>
-        ))}
-
-        <div className="sidebar-foot nav-group">
-          <NavLink to="/"><Icon name="arrow-left" />Về trang khách hàng</NavLink>
-        </div>
-      </aside>
-      {open && <div className="scrim" onClick={() => setOpen(false)} />}
-
-      <main className="admin-content">
+      <main className="w-full max-w-[1280px] min-w-0 px-4 pt-6 pb-12 lg:px-12 lg:pt-10 lg:pb-16">
         <Outlet />
       </main>
     </div>

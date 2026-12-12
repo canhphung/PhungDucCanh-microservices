@@ -1,13 +1,12 @@
-/** Tiêu đề trang quản trị: nhóm (overline) + tên trang + mô tả ngắn + nút hành động. */
-export default function PageHeader({ group, title, description, children }) {
+/** Tiêu đề trang quản trị: tên trang + mô tả ngắn + nút hành động. */
+export default function PageHeader({ title, description, children }) {
   return (
-    <div className="page-head">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        {group && <p className="overline">{group}</p>}
-        <h1>{title}</h1>
-        {description && <p className="page-desc">{description}</p>}
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">{title}</h1>
+        {description && <p className="mt-2 max-w-prose text-pretty text-muted-foreground">{description}</p>}
       </div>
-      {children && <div className="actions">{children}</div>}
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
   );
 }

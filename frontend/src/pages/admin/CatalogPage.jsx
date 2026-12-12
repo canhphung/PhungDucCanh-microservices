@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
+import { Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getApiError } from "../../components/ApiError";
+import ErrorAlert from "../../components/admin/ErrorAlert";
+import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
-import ApiError, { getApiError } from "../../components/ApiError";
-import Icon from "../../components/admin/Icon";
 
 const EMPTY = { name: "", description: "" };
 
@@ -49,46 +55,46 @@ export default function CatalogPage({ title, description, service }) {
 
   return (
     <>
-      <PageHeader group="Danh mục" title={title} description={description} />
+      <PageHeader title={title} description={description} />
 
-      <form className="panel" onSubmit={handleSubmit}>
-        <h2>{editingId ? `Sửa #${editingId}` : "Thêm mới"}</h2>
-        <label>
-          Tên
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </label>
-        <label>
-          Mô tả
-          <input value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        </label>
-        <ApiError error={error} />
-        <div className="actions">
-          <button type="submit">{editingId ? <><Icon name="floppy-disk" />Lưu</> : <><Icon name="plus" />Thêm</>}</button>
-          {editingId && <button type="button" className="secondary" onClick={reset}><Icon name="xmark" />Hủy</button>}
-        </div>
-      </form>
+      <Card className="mb-6">
+        <CardHeader><CardTitle className="text-lg font-semibold">{editingId ? `Sửa #${editingId}` : "Thêm mới"}</CardTitle></CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={handleSubmit}>
+            <Field label="Tên"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="Mô tả"><Input value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+            <ErrorAlert error={error} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit">{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
+              {editingId && <Button type="button" variant="outline" onClick={reset}><X />Hủy</Button>}
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
-      <div className="table-card">
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Tên</th><th>Mô tả</th><th></th></tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.id}</td>
-              <td>{item.name}</td>
-              <td>{item.description}</td>
-              <td className="actions">
-                <button className="secondary small icon-only" aria-label="Sửa" title="Sửa" onClick={() => { setEditingId(item.id); setForm({ name: item.name, description: item.description ?? "" }); setError(null); }}><Icon name="pen" /></button>
-                <button className="danger small icon-only" aria-label="Xóa" title="Xóa" onClick={() => handleDelete(item)}><Icon name="trash" /></button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {items.length === 0 && <p className="empty">Chưa có dữ liệu. Thêm mục đầu tiên bằng form phía trên.</p>}
-      </div>
+      <Card className="py-0">
+        <Table className="[&_td]:px-4 [&_th]:px-4">
+          <TableHeader>
+            <TableRow><TableHead>ID</TableHead><TableHead>Tên</TableHead><TableHead>Mô tả</TableHead><TableHead className="sticky right-0 bg-card" /></TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell className="tabular-nums">{item.id}</TableCell>
+                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell>{item.description}</TableCell>
+                <TableCell className="sticky right-0 w-0 bg-card">
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="icon-sm" aria-label="Sửa" title="Sửa" onClick={() => { setEditingId(item.id); setForm({ name: item.name, description: item.description ?? "" }); setError(null); }}><Pencil /></Button>
+                    <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" onClick={() => handleDelete(item)}><Trash2 /></Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {items.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có dữ liệu. Thêm mục đầu tiên bằng form phía trên.</p>}
+      </Card>
     </>
   );
 }

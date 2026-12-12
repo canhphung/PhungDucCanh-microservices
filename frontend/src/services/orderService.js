@@ -11,5 +11,7 @@ export const orderService = {
   getById: async (id) => (await orderApi.get(`/orders/${id}`)).data,
   updateStatus: async (id, status) =>
     (await orderApi.patch(`/orders/${id}/status`, null, { params: { status } })).data,
+  // data: { customerId (khách tự hủy), reason }; Admin hủy thì bỏ customerId. Hàng giữ được trả về kho
+  cancel: async (id, data) => (await orderApi.post(`/orders/${id}/cancel`, data ?? {})).data,
   remove: async (id) => orderApi.delete(`/orders/${id}`),
 };

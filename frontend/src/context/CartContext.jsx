@@ -13,13 +13,14 @@ export function CartProvider({ children }) {
     localStorage.setItem("cart", JSON.stringify(items));
   }, [items]);
 
-  // Cùng biến thể thì cộng dồn, không vượt tồn kho
-  function add(product, variant, quantity) {
+  // Cùng biến thể thì cộng dồn, không vượt số còn bán (stock = null: chưa biết, để Order kiểm tra khi đặt)
+  function add(product, variant, quantity, stock) {
+    const cap = (n) => (stock == null ? n : Math.min(n, stock));
     setItems((list) => {
       const existing = list.find((i) => i.variantId === variant.id);
       if (existing) {
         return list.map((i) => i.variantId === variant.id
-          ? { ...i, quantity: Math.min(i.quantity + quantity, variant.quantity) }
+          ? { ...i, stock, quantity: cap(i.quantity + quantity) }
           : i);
       }
       return [...list, {
@@ -29,7 +30,7 @@ export function CartProvider({ children }) {
         size: variant.size,
         color: variant.color,
         price: variant.finalPrice,
-        stock: variant.quantity,
+        stock,
         quantity,
       }];
     });
@@ -37,7 +38,7 @@ export function CartProvider({ children }) {
 
   function updateQuantity(variantId, value) {
     setItems((list) => list.map((i) => i.variantId === variantId
-      ? { ...i, quantity: Math.max(1, Math.min(Number(value) || 1, i.stock)) }
+      ? { ...i, quantity: Math.max(1, i.stock == null ? Number(value) || 1 : Math.min(Number(value) || 1, i.stock)) }
       : i));
   }
 

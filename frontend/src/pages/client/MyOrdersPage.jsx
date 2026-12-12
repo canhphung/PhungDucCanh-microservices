@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { orderService } from "../../services/orderService";
 import { CUSTOMER_ID } from "../../context/CartContext";
-import ApiError, { getApiError } from "../../components/ApiError";
+import { getApiError } from "../../components/ApiError";
 import { formatPrice } from "../../utils/format";
-import { ORDER_STATUS } from "../../utils/orderStatus";
+import ErrorAlert from "../../components/admin/ErrorAlert";
+import OrderTotal from "../../components/OrderTotal";
+import StatusChip from "../../components/admin/StatusChip";
+import { PAYMENT_METHOD, needsPayment } from "../../utils/payment";
 
 /** Lịch sử mua hàng; hủy được đơn khi còn chờ xác nhận. */
 export default function MyOrdersPage() {
@@ -22,42 +28,57 @@ export default function MyOrdersPage() {
   async function handleCancel(order) {
     if (!confirm(`Hủy đơn #${order.id}?`)) return;
     try {
-      await orderService.updateStatus(order.id, "CANCELLED");
-      load();
+      await orderService.cancel(order.id, { customerId: CUSTOMER_ID });
+      setError(null);
     } catch (err) {
       setError(getApiError(err));
     }
+    load(); // lỗi cũng tải lại: trạng thái đơn có thể đã đổi
   }
 
   return (
     <>
-      <h1>Đơn hàng của tôi</h1>
-      <ApiError error={error} />
-      {orders.length === 0 && !error && <p className="muted">Bạn chưa có đơn hàng nào.</p>}
+      <h1 className="mb-6 text-3xl font-semibold tracking-tight">Đơn hàng của tôi</h1>
+      <ErrorAlert error={error} className="mb-6" />
+      {orders.length === 0 && !error && <p className="text-muted-foreground">Bạn chưa có đơn hàng nào.</p>}
 
-      {orders.map((o) => (
-        <section key={o.id} className="panel">
-          <div className="order-head">
-            <h2>Đơn #{o.id}</h2>
-            <span className={`badge ${o.status.toLowerCase()}`}>{ORDER_STATUS[o.status]}</span>
-          </div>
-          <p className="muted">
-            {new Date(o.createdAt).toLocaleString("vi-VN")}
-            {o.shippingAddress && ` · Giao đến: ${o.shippingAddress}`}
-          </p>
-          <ul>
-            {o.items.map((i) => (
-              <li key={i.id}>
-                {i.productName} · size {i.size} · {i.color} · {formatPrice(i.unitPrice)} × {i.quantity}
-              </li>
-            ))}
-          </ul>
-          <p className="total">Tổng tiền: <strong>{formatPrice(o.totalAmount)}</strong></p>
-          {o.status === "PENDING" && (
-            <button className="danger" onClick={() => handleCancel(o)}>Hủy đơn</button>
-          )}
-        </section>
-      ))}
+      <div className="grid max-w-3xl gap-4">
+        {orders.map((o) => (
+          <Card key={o.id}>
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold">Đơn #{o.id}</CardTitle>
+              <CardDescription>
+                {new Date(o.createdAt).toLocaleString("vi-VN")}
+                {o.shippingAddress && ` · Giao đến: ${o.shippingAddress}`}
+              </CardDescription>
+              <CardAction><StatusChip status={o.status} /></CardAction>
+            </CardHeader>
+            <CardContent>
+              <ul className="grid gap-1">
+                {o.items.map((i) => (
+                  <li key={i.id} className="flex justify-between gap-4">
+                    <span>{i.productName} · size {i.size} · {i.color}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{formatPrice(i.unitPrice)} × {i.quantity}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-muted-foreground">
+                {PAYMENT_METHOD[o.paymentMethod]}{o.paidAt && ` · đã thanh toán lúc ${new Date(o.paidAt).toLocaleString("vi-VN")}`}
+              </p>
+              {o.cancelReason && <p className="mt-1 text-sm text-muted-foreground">Lý do hủy: {o.cancelReason}</p>}
+            </CardContent>
+            <CardFooter className="justify-between gap-4">
+              <OrderTotal order={o} className="min-w-56" />
+              {o.status === "PENDING" && (
+                <div className="flex gap-2">
+                  {needsPayment(o) && <Button asChild size="sm"><Link to={`/payment/${o.id}`}>Thanh toán</Link></Button>}
+                  <Button variant="destructive" size="sm" onClick={() => handleCancel(o)}>Hủy đơn</Button>
+                </div>
+              )}
+            </CardFooter>
+          </Card>
+        ))}
+      </div>
     </>
   );
 }

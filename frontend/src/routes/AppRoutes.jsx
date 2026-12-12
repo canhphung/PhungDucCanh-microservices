@@ -7,11 +7,15 @@ import ProductDetailPage from "../pages/client/ProductDetailPage";
 import CartPage from "../pages/client/CartPage";
 import OrderSuccessPage from "../pages/client/OrderSuccessPage";
 import MyOrdersPage from "../pages/client/MyOrdersPage";
+import PaymentPage from "../pages/client/PaymentPage";
+import PaymentAdminPage from "../pages/admin/PaymentAdminPage";
 import DashboardPage from "../pages/admin/DashboardPage";
 import CatalogPage from "../pages/admin/CatalogPage";
 import ProductAdminPage from "../pages/admin/ProductAdminPage";
 import ProductVariantsPage from "../pages/admin/ProductVariantsPage";
 import OrderAdminPage from "../pages/admin/OrderAdminPage";
+import StockPage from "../pages/admin/StockPage";
+import VoucherPage from "../pages/admin/VoucherPage";
 import { categoryService } from "../services/categoryService";
 import { brandService } from "../services/brandService";
 
@@ -25,6 +29,7 @@ export default function AppRoutes() {
         <Route path="/cart" element={<CartPage />} />
         <Route path="/order-success" element={<OrderSuccessPage />} />
         <Route path="/orders" element={<MyOrdersPage />} />
+        <Route path="/payment/:orderId" element={<PaymentPage />} />
       </Route>
 
       <Route path="/admin" element={<AdminLayout />}>
@@ -34,6 +39,9 @@ export default function AppRoutes() {
         <Route path="products" element={<ProductAdminPage />} />
         <Route path="products/:id" element={<ProductVariantsPage />} />
         <Route path="orders" element={<OrderAdminPage />} />
+        <Route path="stocks" element={<StockPage />} />
+        <Route path="vouchers" element={<VoucherPage />} />
+        <Route path="payments" element={<PaymentAdminPage />} />
       </Route>
     </Routes>
   );
