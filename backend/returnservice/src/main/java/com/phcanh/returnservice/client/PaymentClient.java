@@ -1,5 +1,6 @@
 package com.phcanh.returnservice.client;
 
+import com.phcanh.returnservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -26,14 +27,17 @@ public class PaymentClient {
     /** Trả id refund. */
     public Long refund(Long orderId, Long returnRequestId, BigDecimal amount) {
         try {
-            return restClient.post().uri("/api/refunds")
+            RefundResponse refund = restClient.post().uri("/api/refunds")
                     .body(new RefundRequest(orderId, "RETURN", returnRequestId, amount,
                             "Trả hàng, yêu cầu " + returnRequestId))
-                    .retrieve().body(RefundResponse.class).id();
+                    .retrieve().body(RefundResponse.class);
+            if (refund == null) throw new BadGatewayException("Payment Service không trả về khoản hoàn tiền, vui lòng bấm duyệt lại");
+            return refund.id();
         } catch (HttpClientErrorException.Conflict alreadyRefunded) {
             // Lần trước Payment đã hoàn nhưng mình bị timeout, chưa kịp lưu refund_id => tìm lại refund đó
-            return restClient.get().uri("/api/refunds?orderId={id}", orderId).retrieve()
-                    .body(new ParameterizedTypeReference<List<RefundResponse>>() {})
+            List<RefundResponse> refunds = restClient.get().uri("/api/refunds?orderId={id}", orderId).retrieve()
+                    .body(new ParameterizedTypeReference<List<RefundResponse>>() {});
+            return (refunds != null ? refunds : List.<RefundResponse>of())
                     .stream().filter(r -> returnRequestId.equals(r.returnRequestId()))
                     .findFirst().map(RefundResponse::id)
                     .orElseThrow(() -> alreadyRefunded);
