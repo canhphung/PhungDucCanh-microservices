@@ -73,7 +73,8 @@ public class ReservationService {
                 errors.put(String.valueOf(e.getKey()),
                         name + (available == 0 ? " đã hết hàng" : " chỉ còn " + available + " đôi"));
             } else {
-                stock.get().setReserved(stock.get().getReserved() + e.getValue());
+                Stock s = stock.orElseThrow(); // available >= quantity >= 1 nên chắc chắn có dòng tồn kho
+                s.setReserved(s.getReserved() + e.getValue());
             }
         }
         if (!errors.isEmpty()) {

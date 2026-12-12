@@ -157,7 +157,7 @@ public class ProductService {
         target.setName(source.name().trim());
         target.setDescription(source.description());
         target.setPrice(source.price());
-        target.setActive(source.active() != null ? source.active() : true);
+        target.setActive(source.active() == null || source.active());
         target.setCategory(source.categoryId() != null ? categoryService.findEntity(source.categoryId()) : null);
         target.setBrand(source.brandId() != null ? brandService.findEntity(source.brandId()) : null);
     }

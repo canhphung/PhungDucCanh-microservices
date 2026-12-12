@@ -1,5 +1,6 @@
 package com.phcanh.orderservice.client;
 
+import com.phcanh.orderservice.exception.ServiceUnavailableException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -27,15 +28,19 @@ public class PaymentClient {
     }
 
     public List<Payment> findByOrder(Long orderId) {
-        return restClient.get()
+        List<Payment> payments = restClient.get()
                 .uri(b -> b.path("/api/payments").queryParam("orderId", orderId).build())
                 .retrieve().body(new ParameterizedTypeReference<>() {});
+        return payments != null ? payments : List.of();
     }
 
     public Payment create(Long orderId, Long customerId) {
-        return restClient.post().uri("/api/payments")
+        Payment payment = restClient.post().uri("/api/payments")
                 .body(Map.of("orderId", orderId, "customerId", customerId))
                 .retrieve().body(Payment.class);
+        // Phản hồi rỗng => 503, đơn giữ nguyên trạng thái để Admin thử lại
+        if (payment == null) throw new ServiceUnavailableException("Payment Service không trả về giao dịch, vui lòng thử lại");
+        return payment;
     }
 
     public void confirm(Long paymentId) {

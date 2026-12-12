@@ -114,6 +114,6 @@ public class ProductVariantService {
         target.setColor(source.color().trim());
         target.setSku(source.sku().trim().toUpperCase());
         target.setPrice(source.price()); // null = dùng giá mẫu giày
-        target.setActive(source.active() != null ? source.active() : true);
+        target.setActive(source.active() == null || source.active());
     }
 }

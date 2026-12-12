@@ -56,9 +56,7 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(f -> errors.put(f.getField(), f.getDefaultMessage()));
-        ResponseEntity<Map<String, Object>> response = build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ");
-        response.getBody().put("errors", errors);
-        return response;
+        return build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ", errors);
     }
 
     // 409 - vi phạm ràng buộc DB (trùng unique, xóa dữ liệu đang được bảng khác tham chiếu)
@@ -80,10 +78,16 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, Object message) {
+        return build(status, message, null);
+    }
+
+    // errors = null thì không thêm field errors vào body
+    private ResponseEntity<Map<String, Object>> build(HttpStatus status, Object message, Object errors) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", LocalDateTime.now());
         body.put("status", status.value());
         body.put("message", message);
+        if (errors != null) body.put("errors", errors);
         return ResponseEntity.status(status).body(body);
     }
 }

@@ -44,9 +44,7 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(f -> errors.put(f.getField(), f.getDefaultMessage()));
-        ResponseEntity<Map<String, Object>> response = build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ");
-        response.getBody().put("errors", errors);
-        return response;
+        return build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ", errors);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -79,11 +77,7 @@ public class GlobalExceptionHandler {
         Map<?, ?> remote = readBody(e);
         Object message = remote != null && remote.get("message") != null
                 ? remote.get("message") : "Service phụ thuộc trả về lỗi: " + code;
-        ResponseEntity<Map<String, Object>> response = build(HttpStatus.valueOf(code), message);
-        if (remote != null && remote.get("errors") != null) {
-            response.getBody().put("errors", remote.get("errors"));
-        }
-        return response;
+        return build(HttpStatus.valueOf(code), message, remote != null ? remote.get("errors") : null);
     }
 
     // 502 - Service khác trả về lỗi không mong đợi (4xx khác, 5xx)
@@ -113,10 +107,16 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, Object message) {
+        return build(status, message, null);
+    }
+
+    // errors = null thì không thêm field errors vào body
+    private ResponseEntity<Map<String, Object>> build(HttpStatus status, Object message, Object errors) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", LocalDateTime.now());
         body.put("status", status.value());
         body.put("message", message);
+        if (errors != null) body.put("errors", errors);
         return ResponseEntity.status(status).body(body);
     }
 }
