@@ -89,6 +89,10 @@ public class Order {
     @Column(name = "payment_id")
     private Long paymentId;
 
+    // Thời điểm giao thành công (Return tính hạn đổi/trả). Đơn COMPLETED cũ có thể null
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

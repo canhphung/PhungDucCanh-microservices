@@ -6,6 +6,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -49,6 +52,47 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException e) {
         return build(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc đang được sử dụng");
+    }
+
+    // 409 - trùng theo quy tắc nghiệp vụ (đã đánh giá mẫu này, thương hiệu đã có size này)
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleBusinessConflict(ConflictException e) {
+        return build(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    // ===== Lỗi khi gọi Order Service bằng RestClient =====
+
+    // 503 - Order chưa khởi động / không kết nối được / quá 3s
+    @ExceptionHandler(ResourceAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleServiceUnavailable(ResourceAccessException e) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối đến Service phụ thuộc");
+    }
+
+    // 400/404/409 từ Order: chuyển tiếp nguyên message để khách đọc được
+    @ExceptionHandler(HttpClientErrorException.class)
+    public ResponseEntity<Map<String, Object>> handleRemoteClientError(HttpClientErrorException e) {
+        int code = e.getStatusCode().value();
+        if (code != 400 && code != 404 && code != 409) {
+            return handleBadGateway(e);
+        }
+        Map<?, ?> remote = readBody(e);
+        Object message = remote != null && remote.get("message") != null
+                ? remote.get("message") : "Service phụ thuộc trả về lỗi: " + code;
+        return build(HttpStatus.valueOf(code), message);
+    }
+
+    // 502 - Order trả về lỗi không mong đợi (4xx khác, 5xx)
+    @ExceptionHandler(RestClientResponseException.class)
+    public ResponseEntity<Map<String, Object>> handleBadGateway(RestClientResponseException e) {
+        return build(HttpStatus.BAD_GATEWAY, "Service phụ thuộc trả về lỗi: " + e.getStatusCode().value());
+    }
+
+    private Map<?, ?> readBody(RestClientResponseException e) {
+        try {
+            return e.getResponseBodyAs(Map.class);
+        } catch (RuntimeException notJson) {
+            return null; // body rỗng hoặc không phải JSON
+        }
     }
 
     // 400 - body không phải JSON hợp lệ (thiếu dấu, sai kiểu dữ liệu, enum sai...)

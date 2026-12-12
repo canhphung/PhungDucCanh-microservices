@@ -72,20 +72,23 @@ public class PaymentService {
         return toResponse(find(id, customerId));
     }
 
-    /** Tạo giao dịch cho đơn PENDING; số tiền và phương thức chụp từ đơn. */
+    /** Tạo giao dịch cho đơn PENDING (COD: cả SHIPPING); số tiền và phương thức chụp từ đơn. */
     public PaymentResponse create(PaymentRequest request) {
         OrderSummary order = orderClient.get(request.orderId());
         if (!request.customerId().equals(order.customerId())) {
             throw new IllegalArgumentException("Đơn hàng không thuộc khách hàng này");
         }
-        if (!"PENDING".equals(order.status())) {
+        // Đơn tạo trước khi có Payment không có phương thức => coi như COD (giống bên Order)
+        PaymentMethod method = order.paymentMethod() != null ? order.paymentMethod() : PaymentMethod.COD;
+        // COD khách chưa tạo giao dịch: Order tạo lúc giao xong (đơn SHIPPING) để đơn hoàn thành nào cũng có
+        // khoản thu PAID, Return mới hoàn tiền được
+        boolean codDelivering = method == PaymentMethod.COD && "SHIPPING".equals(order.status());
+        if (!"PENDING".equals(order.status()) && !codDelivering) {
             throw new IllegalArgumentException("Đơn hàng không còn ở trạng thái chờ thanh toán");
         }
         if (order.totalAmount() == null || order.totalAmount().signum() <= 0) {
             throw new IllegalArgumentException("Đơn hàng không cần thanh toán");
         }
-        // Đơn tạo trước khi có Payment không có phương thức => coi như COD (giống bên Order)
-        PaymentMethod method = order.paymentMethod() != null ? order.paymentMethod() : PaymentMethod.COD;
         LocalDateTime expiresAt = switch (method) {
             case COD -> null;
             case BANK_TRANSFER -> order.createdAt().plusHours(24);

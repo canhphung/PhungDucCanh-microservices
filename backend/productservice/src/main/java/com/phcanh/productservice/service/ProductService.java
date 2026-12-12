@@ -9,10 +9,15 @@ import com.phcanh.productservice.entity.ProductImage;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.ProductImageRepository;
 import com.phcanh.productservice.repository.ProductRepository;
+import com.phcanh.productservice.repository.ReviewRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
@@ -21,36 +26,51 @@ public class ProductService {
     private final ProductImageRepository imageRepository;
     private final CategoryService categoryService;
     private final BrandService brandService;
+    private final ReviewRepository reviewRepository;
 
     public ProductService(ProductRepository repository,
                           ProductImageRepository imageRepository,
                           CategoryService categoryService,
-                          BrandService brandService) {
+                          BrandService brandService,
+                          ReviewRepository reviewRepository) {
         this.repository = repository;
         this.imageRepository = imageRepository;
         this.categoryService = categoryService;
         this.brandService = brandService;
+        this.reviewRepository = reviewRepository;
     }
 
     /**
-     * GET /api/products                  => tất cả
-     * GET /api/products?keyword=galaxy   => tìm theo tên
-     * GET /api/products?categoryId=1     => lọc theo loại
+     * GET /api/products?keyword=&categoryId=&brandId=&size=&color=&minPrice=&maxPrice=&sort=
+     * Các điều kiện kết hợp với nhau (AND). sort: price_asc | price_desc | newest, mặc định theo id.
      */
-    public List<ProductResponse> search(String keyword, Long categoryId) {
-        List<Product> products;
-        if (keyword != null && !keyword.isBlank()) {
-            products = repository.findByNameContainingIgnoreCase(keyword);
-        } else if (categoryId != null) {
-            products = repository.findByCategoryId(categoryId);
-        } else {
-            products = repository.findAll();
-        }
-        return products.stream().map(this::toResponse).toList();
+    public List<ProductResponse> search(String keyword, Long categoryId, Long brandId, String size, String color,
+                                        BigDecimal minPrice, BigDecimal maxPrice, String sort) {
+        List<Product> products = repository.search(blankToNull(keyword), categoryId, brandId,
+                blankToNull(size), blankToNull(color), minPrice, maxPrice, toSort(sort));
+        if (products.isEmpty()) return List.of(); // tránh câu "in ()" rỗng
+        Map<Long, ReviewRepository.RatingStat> stats = reviewRepository
+                .statsByProductIds(products.stream().map(Product::getId).toList()).stream()
+                .collect(Collectors.toMap(ReviewRepository.RatingStat::getProductId, s -> s));
+        return products.stream().map(p -> toResponse(p, stats.get(p.getId()))).toList();
     }
 
     public ProductResponse getById(Long id) {
         return toResponse(findEntity(id));
+    }
+
+    private static Sort toSort(String sort) {
+        if (sort == null || sort.isBlank()) return Sort.by("id");
+        return switch (sort) {
+            case "price_asc" -> Sort.by("price").ascending().and(Sort.by("id"));
+            case "price_desc" -> Sort.by("price").descending().and(Sort.by("id"));
+            case "newest" -> Sort.by("id").descending(); // id tự tăng nên id lớn = mới thêm
+            default -> throw new IllegalArgumentException("sort chỉ nhận price_asc, price_desc hoặc newest");
+        };
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /** Lấy Entity để dùng nội bộ (ProductVariantService, ảnh). Không có => 404. */
@@ -102,6 +122,12 @@ public class ProductService {
     // ================== Hàm phụ ==================
 
     private ProductResponse toResponse(Product p) {
+        List<ReviewRepository.RatingStat> stats = p.getId() == null ? List.of()
+                : reviewRepository.statsByProductIds(List.of(p.getId()));
+        return toResponse(p, stats.isEmpty() ? null : stats.get(0));
+    }
+
+    private ProductResponse toResponse(Product p, ReviewRepository.RatingStat stat) {
         return new ProductResponse(
                 p.getId(),
                 p.getName(),
@@ -115,7 +141,9 @@ public class ProductService {
                 p.getImages().stream()
                         .map(img -> new ProductResponse.Image(img.getId(), img.getImageUrl()))
                         .toList(),
-                p.getVariants().stream().map(VariantResponse::from).toList()
+                p.getVariants().stream().map(VariantResponse::from).toList(),
+                stat != null ? stat.getAverage() : null,
+                stat != null ? stat.getTotal() : 0L
         );
     }
 

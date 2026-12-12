@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Star } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import VariantPicker from "./VariantPicker";
 
@@ -19,6 +20,12 @@ export default function ProductCard({ product }) {
           <h3 className="font-semibold leading-snug">
             <Link to={`/products/${product.id}`} className="hover:underline">{product.name}</Link>
           </h3>
+          {product.reviewCount > 0 && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+              <Star aria-hidden="true" className="size-3.5 fill-current text-amber-500" />
+              {product.averageRating.toFixed(1)} · {product.reviewCount} đánh giá
+            </p>
+          )}
         </div>
         <VariantPicker product={product} />
       </CardContent>

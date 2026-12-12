@@ -7,7 +7,8 @@ package com.phcanh.orderservice.entity;
  * SHIPPING  : đang giao
  * COMPLETED : hoàn thành
  * CANCELLED : đã hủy
+ * RETURNED  : khách đã trả lại toàn bộ sản phẩm (Return Service báo qua /returns)
  */
 public enum OrderStatus {
-    PENDING, CONFIRMED, SHIPPING, COMPLETED, CANCELLED
+    PENDING, CONFIRMED, SHIPPING, COMPLETED, CANCELLED, RETURNED
 }

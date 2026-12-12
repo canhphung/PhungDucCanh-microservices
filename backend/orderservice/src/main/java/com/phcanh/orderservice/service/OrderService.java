@@ -12,26 +12,37 @@ import com.phcanh.orderservice.dto.OrderItemRequest;
 import com.phcanh.orderservice.dto.OrderPaidRequest;
 import com.phcanh.orderservice.dto.OrderRequest;
 import com.phcanh.orderservice.dto.OrderResponse;
+import com.phcanh.orderservice.dto.OrderReturnRequest;
+import com.phcanh.orderservice.dto.OrderStatsResponse;
+import com.phcanh.orderservice.dto.PurchaseCheckResponse;
+import com.phcanh.orderservice.dto.TopProductResponse;
 import com.phcanh.orderservice.dto.ShippingInfoResponse;
 import com.phcanh.orderservice.dto.VariantResponse;
 import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderItem;
+import com.phcanh.orderservice.entity.OrderReturn;
 import com.phcanh.orderservice.entity.OrderStatus;
 import com.phcanh.orderservice.entity.PaymentMethod;
 import com.phcanh.orderservice.exception.ResourceNotFoundException;
 import com.phcanh.orderservice.repository.OrderRepository;
+import com.phcanh.orderservice.repository.OrderReturnRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,11 +55,13 @@ public class OrderService {
     private final PromotionClient promotionClient;
     private final PaymentClient paymentClient;
     private final OrderEventProducer orderEventProducer;
+    private final OrderReturnRepository returnRepository;
 
     public OrderService(OrderRepository repository, ProductClient productClient, CustomerClient customerClient,
                         InventoryClient inventoryClient, PromotionClient promotionClient, PaymentClient paymentClient,
-                        OrderEventProducer orderEventProducer) {
+                        OrderEventProducer orderEventProducer, OrderReturnRepository returnRepository) {
         this.repository = repository;
+        this.returnRepository = returnRepository;
         this.productClient = productClient;
         this.customerClient = customerClient;
         this.inventoryClient = inventoryClient;
@@ -62,11 +75,6 @@ public class OrderService {
             OrderStatus.PENDING, OrderStatus.CONFIRMED,
             OrderStatus.CONFIRMED, OrderStatus.SHIPPING,
             OrderStatus.SHIPPING, OrderStatus.COMPLETED);
-
-    /** Lấy thông tin biến thể từ Product Service (kiểm tra giao tiếp giữa 2 service). */
-    public VariantResponse getVariant(Long variantId) {
-        return productClient.getVariant(variantId);
-    }
 
     /**
      * GET /api/orders                 => tất cả
@@ -85,8 +93,9 @@ public class OrderService {
         return orders.stream().map(this::toResponse).toList();
     }
 
-    public OrderResponse getById(Long id) {
-        return toResponse(findEntity(id));
+    /** customerId != null (Client): đơn của khách khác => 404 như không tồn tại. */
+    public OrderResponse getById(Long id, Long customerId) {
+        return toResponse(findEntity(id, customerId));
     }
 
     private Order lock(Long id) {
@@ -94,8 +103,9 @@ public class OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng id = " + id));
     }
 
-    private Order findEntity(Long id) {
+    private Order findEntity(Long id, Long customerId) {
         return repository.findById(id)
+                .filter(o -> customerId == null || customerId.equals(o.getCustomerId()))
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy đơn hàng id = " + id));
     }
@@ -240,6 +250,7 @@ public class OrderService {
                 order.getCancelReason(),
                 order.getCreatedAt(),
                 order.getPaidAt(),
+                order.getCompletedAt(),
                 order.getItems().stream()
                         .map(i -> new OrderResponse.Item(
                                 i.getId(),
@@ -250,9 +261,15 @@ public class OrderService {
                                 i.getColor(),
                                 i.getUnitPrice(),
                                 i.getQuantity(),
+                                returnedOf(i),
                                 i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity()))))
                         .toList()
         );
+    }
+
+    // Dòng tạo trước khi có cột returned_quantity có thể null
+    private static int returnedOf(OrderItem item) {
+        return item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
     }
 
     // Đơn tạo trước khi có Payment không có phương thức => coi như COD
@@ -284,8 +301,8 @@ public class OrderService {
     }
 
     /** Chỉ sửa địa chỉ và ghi chú, khi đơn còn PENDING. */
-    public OrderResponse updateInfo(Long id, OrderInfoRequest data) {
-        Order order = findEntity(id);
+    public OrderResponse updateInfo(Long id, Long customerId, OrderInfoRequest data) {
+        Order order = findEntity(id, customerId);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalArgumentException("Chỉ sửa được đơn hàng đang chờ xử lý");
         }
@@ -313,11 +330,18 @@ public class OrderService {
         }
         if (status == OrderStatus.COMPLETED && cod) {
             // Giao xong = đã thu tiền: Payment xác nhận trước, lỗi thì giữ SHIPPING (503) để Admin thử lại.
-            // Khách chưa tạo giao dịch COD thì bỏ qua bước này
-            for (PaymentClient.Payment p : paymentClient.findPending(order.getId())) {
-                paymentClient.confirm(p.id());
+            // Khách chưa tạo giao dịch COD thì tạo giúp, để Return có khoản PAID mà hoàn tiền
+            List<PaymentClient.Payment> payments = paymentClient.findByOrder(order.getId());
+            if (payments.stream().noneMatch(p -> "PAID".equals(p.status()) || "PENDING".equals(p.status()))) {
+                payments = List.of(paymentClient.create(order.getId(), order.getCustomerId()));
+            }
+            for (PaymentClient.Payment p : payments) {
+                if ("PENDING".equals(p.status())) paymentClient.confirm(p.id());
             }
             order.setPaidAt(LocalDateTime.now());
+        }
+        if (status == OrderStatus.COMPLETED) {
+            order.setCompletedAt(LocalDateTime.now());
         }
         if (status == OrderStatus.SHIPPING) {
             // Inventory xuất kho bất đồng bộ qua RabbitMQ (gửi sau khi commit), Inventory tắt cũng không chặn giao hàng
@@ -349,7 +373,7 @@ public class OrderService {
                 }
                 return toResponse(order);
             }
-            case SHIPPING, COMPLETED -> throw new IllegalArgumentException("Đơn đang giao hoặc đã giao, không thể hủy");
+            case SHIPPING, COMPLETED, RETURNED -> throw new IllegalArgumentException("Đơn đang giao hoặc đã giao, không thể hủy");
             case CONFIRMED -> {
                 if (customerId != null) {
                     throw new IllegalArgumentException("Đơn đã được xác nhận, vui lòng liên hệ cửa hàng để hủy");
@@ -384,9 +408,95 @@ public class OrderService {
         if (lock(id).getStatus() == OrderStatus.PENDING) cancel(id, request);
     }
 
+    /**
+     * Return báo đã duyệt trả hàng: cộng returnedQuantity, trả hết mọi dòng thì đơn -> RETURNED.
+     * Gọi lại cùng returnRequestId => trả đơn hiện tại, không cộng lần hai.
+     */
+    @Transactional
+    public OrderResponse addReturn(Long id, OrderReturnRequest request) {
+        Order order = lock(id); // khóa đơn trước: 2 lần gọi cùng returnRequestId chạy lần lượt, lần sau thấy dòng đã lưu
+        if (returnRepository.existsByReturnRequestId(request.returnRequestId())) return toResponse(order);
+        applyReturn(order, request.items());
+        OrderReturn record = new OrderReturn();
+        record.setOrder(order);
+        record.setReturnRequestId(request.returnRequestId());
+        returnRepository.save(record);
+        return toResponse(order);
+    }
+
+    // Lỗi giữa chừng thì ném ra, @Transactional rollback mọi dòng đã cộng
+    static void applyReturn(Order order, List<OrderReturnRequest.Line> lines) {
+        if (order.getStatus() != OrderStatus.COMPLETED) {
+            throw new IllegalArgumentException("Chỉ trả hàng được với đơn đã giao thành công");
+        }
+        Map<Long, OrderItem> items = order.getItems().stream().collect(Collectors.toMap(OrderItem::getId, i -> i));
+        for (OrderReturnRequest.Line line : lines) {
+            OrderItem item = items.get(line.orderItemId());
+            if (item == null) {
+                throw new IllegalArgumentException("Sản phẩm id = " + line.orderItemId() + " không thuộc đơn hàng");
+            }
+            int returned = returnedOf(item) + line.quantity();
+            if (returned > item.getQuantity()) {
+                throw new IllegalArgumentException("Số lượng trả vượt quá số lượng đã mua");
+            }
+            item.setReturnedQuantity(returned);
+        }
+        if (order.getItems().stream().allMatch(i -> returnedOf(i) == i.getQuantity())) {
+            order.setStatus(OrderStatus.RETURNED);
+        }
+    }
+
+    public PurchaseCheckResponse purchased(Long customerId, Long productId) {
+        return new PurchaseCheckResponse(
+                repository.existsByCustomerIdAndStatusAndItems_ProductId(customerId, OrderStatus.COMPLETED, productId));
+    }
+
+    /** Lọc theo ngày: from <= thời điểm < to + 1 ngày. */
+    public OrderStatsResponse stats(LocalDate from, LocalDate to) {
+        // Không lọc thì dùng mốc rất xa: Postgres không đoán được kiểu của tham số null trong "? is null"
+        LocalDateTime start = from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
+        LocalDateTime end = to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(3000, 1, 1, 0, 0);
+
+        List<OrderStatsResponse.DailyRevenue> byDay = revenueByDay(repository.completedRevenue(start, end));
+        BigDecimal revenue = byDay.stream().map(OrderStatsResponse.DailyRevenue::revenue).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        Map<OrderStatus, Long> counts = new EnumMap<>(OrderStatus.class);
+        for (OrderStatus s : OrderStatus.values()) counts.put(s, 0L);
+        for (Object[] r : repository.countByStatus(start, end)) counts.put((OrderStatus) r[0], ((Number) r[1]).longValue());
+
+        List<OrderStatsResponse.TopVariant> top = repository.topVariants(start, end, PageRequest.of(0, 10)).stream()
+                .map(r -> new OrderStatsResponse.TopVariant((Long) r[0], (String) r[1], (String) r[2], (String) r[3],
+                        ((Number) r[4]).longValue()))
+                .toList();
+        return new OrderStatsResponse(revenue, byDay, counts, top);
+    }
+
+    // [thời điểm giao, total_amount] => doanh thu và số đơn mỗi ngày, ngày tăng dần
+    static List<OrderStatsResponse.DailyRevenue> revenueByDay(List<Object[]> rows) {
+        Map<LocalDate, BigDecimal> revenue = new TreeMap<>();
+        Map<LocalDate, Long> count = new HashMap<>();
+        for (Object[] r : rows) {
+            LocalDate day = ((LocalDateTime) r[0]).toLocalDate();
+            revenue.merge(day, (BigDecimal) r[1], BigDecimal::add);
+            count.merge(day, 1L, Long::sum);
+        }
+        return revenue.entrySet().stream()
+                .map(e -> new OrderStatsResponse.DailyRevenue(e.getKey(), e.getValue(), count.get(e.getKey())))
+                .toList();
+    }
+
+    public List<TopProductResponse> topProducts(int limit) {
+        if (limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("limit phải từ 1 đến 50");
+        }
+        return repository.topProducts(PageRequest.of(0, limit)).stream()
+                .map(r -> new TopProductResponse((Long) r[0], ((Number) r[1]).longValue()))
+                .toList();
+    }
+
     /** Chỉ xóa đơn đã hủy (hàng đã được trả về kho). Đơn đang chờ phải hủy trước. */
     public void delete(Long id) {
-        Order order = findEntity(id);
+        Order order = findEntity(id, null);
         if (order.getStatus() != OrderStatus.CANCELLED) {
             throw new IllegalArgumentException("Chỉ xóa được đơn đã hủy, hãy hủy đơn trước");
         }

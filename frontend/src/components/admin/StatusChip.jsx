@@ -6,7 +6,7 @@ const TONE = {
   warning: "bg-amber-50 text-amber-700",
   error: "bg-red-50 text-red-700",
 };
-const ORDER_TONE = { PENDING: "warning", COMPLETED: "success", CANCELLED: "error" };
+const ORDER_TONE = { PENDING: "warning", COMPLETED: "success", CANCELLED: "error", RETURNED: "error" };
 
 /** Nhãn trạng thái: đơn hàng (status), kinh doanh (active) hoặc tone tự chọn (tone + children). */
 export default function StatusChip({ status, active, tone, children }) {

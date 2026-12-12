@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowLeft, Award, CreditCard, Footprints, LayoutDashboard, Menu, Receipt, TicketPercent, Tags, Warehouse } from "lucide-react";
+import { ArrowLeft, Award, CreditCard, Footprints, LayoutDashboard, Menu, Receipt, RotateCcw, Ruler, TicketPercent, Tags, Users, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ const NAV = [
       { to: "/admin/products", text: "Mẫu giày", icon: Footprints },
       { to: "/admin/categories", text: "Loại giày", icon: Tags },
       { to: "/admin/brands", text: "Thương hiệu", icon: Award },
+      { to: "/admin/size-charts", text: "Bảng size", icon: Ruler },
     ],
   },
   {
@@ -22,6 +23,8 @@ const NAV = [
       { to: "/admin/stocks", text: "Kho hàng", icon: Warehouse },
       { to: "/admin/vouchers", text: "Khuyến mãi", icon: TicketPercent },
       { to: "/admin/payments", text: "Thanh toán", icon: CreditCard },
+      { to: "/admin/returns", text: "Đổi / trả hàng", icon: RotateCcw },
+      { to: "/admin/customers", text: "Khách hàng", icon: Users },
     ],
   },
 ];

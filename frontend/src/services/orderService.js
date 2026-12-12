@@ -14,4 +14,8 @@ export const orderService = {
   // data: { customerId (khách tự hủy), reason }; Admin hủy thì bỏ customerId. Hàng giữ được trả về kho
   cancel: async (id, data) => (await orderApi.post(`/orders/${id}/cancel`, data ?? {})).data,
   remove: async (id) => orderApi.delete(`/orders/${id}`),
+  // params: { from, to } dạng yyyy-MM-dd (không bắt buộc)
+  stats: async (params) => (await orderApi.get("/orders/stats", { params })).data,
+  // [{ productId, sold }] mẫu bán chạy, chỉ tính đơn đã giao
+  topProducts: async (limit = 8) => (await orderApi.get("/orders/top-products", { params: { limit } })).data,
 };

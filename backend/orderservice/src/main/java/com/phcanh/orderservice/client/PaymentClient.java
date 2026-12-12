@@ -7,6 +7,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Gọi Payment Service: xác nhận đã thu tiền COD khi giao xong, tạo yêu cầu hoàn tiền khi hủy đơn đã trả.
@@ -25,10 +26,16 @@ public class PaymentClient {
         this.restClient = builder.baseUrl(url).build();
     }
 
-    public List<Payment> findPending(Long orderId) {
+    public List<Payment> findByOrder(Long orderId) {
         return restClient.get()
-                .uri(b -> b.path("/api/payments").queryParam("orderId", orderId).queryParam("status", "PENDING").build())
+                .uri(b -> b.path("/api/payments").queryParam("orderId", orderId).build())
                 .retrieve().body(new ParameterizedTypeReference<>() {});
+    }
+
+    public Payment create(Long orderId, Long customerId) {
+        return restClient.post().uri("/api/payments")
+                .body(Map.of("orderId", orderId, "customerId", customerId))
+                .retrieve().body(Payment.class);
     }
 
     public void confirm(Long paymentId) {

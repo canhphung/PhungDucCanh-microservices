@@ -17,10 +17,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
- *   GET    /api/products?keyword=&categoryId=   => danh sách / tìm kiếm
+ *   GET    /api/products?keyword=&categoryId=&brandId=&size=&color=&minPrice=&maxPrice=&sort=
+ *                                               => danh sách / tìm kiếm / lọc
  *   GET    /api/products/{id}                   => chi tiết (kèm category, brand, images)
  *   POST   /api/products                        => thêm mới
  *   PUT    /api/products/{id}                   => cập nhật
@@ -41,8 +43,14 @@ public class ProductController {
     // @RequestParam(required = false): tham số ?keyword=... có thể có hoặc không
     @GetMapping
     public List<ProductResponse> search(@RequestParam(required = false) String keyword,
-                                @RequestParam(required = false) Long categoryId) {
-        return service.search(keyword, categoryId);
+                                        @RequestParam(required = false) Long categoryId,
+                                        @RequestParam(required = false) Long brandId,
+                                        @RequestParam(required = false) String size,
+                                        @RequestParam(required = false) String color,
+                                        @RequestParam(required = false) BigDecimal minPrice,
+                                        @RequestParam(required = false) BigDecimal maxPrice,
+                                        @RequestParam(required = false) String sort) {
+        return service.search(keyword, categoryId, brandId, size, color, minPrice, maxPrice, sort);
     }
 
     @GetMapping("/{id}")

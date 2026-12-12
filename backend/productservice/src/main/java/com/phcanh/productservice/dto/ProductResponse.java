@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Dữ liệu trả về cho client: mẫu giày kèm tên loại, thương hiệu, ảnh và các biến thể size/màu.
+ * Dữ liệu trả về cho client: mẫu giày kèm tên loại, thương hiệu, ảnh, các biến thể size/màu và điểm đánh giá.
  */
 public record ProductResponse(
         Long id,
@@ -17,7 +17,9 @@ public record ProductResponse(
         Long brandId,
         String brandName,
         List<Image> images,
-        List<VariantResponse> variants
+        List<VariantResponse> variants,
+        Double averageRating, // null = chưa có đánh giá
+        Long reviewCount
 ) {
     public record Image(Long id, String imageUrl) {}
 }

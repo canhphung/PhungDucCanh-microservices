@@ -4,4 +4,5 @@ export const ORDER_STATUS = {
   SHIPPING: "Đang giao",
   COMPLETED: "Hoàn thành",
   CANCELLED: "Đã hủy",
+  RETURNED: "Đã trả hàng",
 };

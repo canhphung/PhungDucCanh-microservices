@@ -32,12 +32,4 @@ public class ProductClient {
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
     }
-
-    // Endpoint test của Lab 03 (GET /api/orders/variant/{id})
-    public VariantResponse getVariant(Long variantId) {
-        return restClient.get()
-                .uri("/api/variants/{id}", variantId)
-                .retrieve()
-                .body(VariantResponse.class);
-    }
 }

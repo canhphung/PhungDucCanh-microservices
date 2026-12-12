@@ -30,3 +30,8 @@ export const paymentApi = axios.create({
   baseURL: import.meta.env.VITE_PAYMENT_API_URL,
   timeout: 10000,
 });
+
+export const returnApi = axios.create({
+  baseURL: import.meta.env.VITE_RETURN_API_URL,
+  timeout: 10000,
+});

@@ -8,6 +8,8 @@ import CartPage from "../pages/client/CartPage";
 import OrderSuccessPage from "../pages/client/OrderSuccessPage";
 import MyOrdersPage from "../pages/client/MyOrdersPage";
 import PaymentPage from "../pages/client/PaymentPage";
+import ReturnRequestPage from "../pages/client/ReturnRequestPage";
+import MyReturnsPage from "../pages/client/MyReturnsPage";
 import PaymentAdminPage from "../pages/admin/PaymentAdminPage";
 import DashboardPage from "../pages/admin/DashboardPage";
 import CatalogPage from "../pages/admin/CatalogPage";
@@ -16,6 +18,9 @@ import ProductVariantsPage from "../pages/admin/ProductVariantsPage";
 import OrderAdminPage from "../pages/admin/OrderAdminPage";
 import StockPage from "../pages/admin/StockPage";
 import VoucherPage from "../pages/admin/VoucherPage";
+import ReturnAdminPage from "../pages/admin/ReturnAdminPage";
+import CustomerAdminPage from "../pages/admin/CustomerAdminPage";
+import SizeChartPage from "../pages/admin/SizeChartPage";
 import { categoryService } from "../services/categoryService";
 import { brandService } from "../services/brandService";
 
@@ -30,6 +35,8 @@ export default function AppRoutes() {
         <Route path="/order-success" element={<OrderSuccessPage />} />
         <Route path="/orders" element={<MyOrdersPage />} />
         <Route path="/payment/:orderId" element={<PaymentPage />} />
+        <Route path="/orders/:orderId/return" element={<ReturnRequestPage />} />
+        <Route path="/returns" element={<MyReturnsPage />} />
       </Route>
 
       <Route path="/admin" element={<AdminLayout />}>
@@ -42,6 +49,9 @@ export default function AppRoutes() {
         <Route path="stocks" element={<StockPage />} />
         <Route path="vouchers" element={<VoucherPage />} />
         <Route path="payments" element={<PaymentAdminPage />} />
+        <Route path="returns" element={<ReturnAdminPage />} />
+        <Route path="customers" element={<CustomerAdminPage />} />
+        <Route path="size-charts" element={<SizeChartPage />} />
       </Route>
     </Routes>
   );

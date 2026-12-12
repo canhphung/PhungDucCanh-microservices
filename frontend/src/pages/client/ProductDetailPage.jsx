@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { productService } from "../../services/productService";
 import VariantPicker from "../../components/VariantPicker";
+import ProductReviews from "../../components/ProductReviews";
+import SizeChart from "../../components/SizeChart";
 import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 
@@ -44,8 +46,10 @@ export default function ProductDetailPage() {
               {product.active ? <VariantPicker product={product} /> : <p className="text-muted-foreground">Mẫu giày đã ngừng kinh doanh</p>}
             </CardContent>
           </Card>
+          <SizeChart brandId={product.brandId} brandName={product.brandName} />
         </div>
       </div>
+      <ProductReviews product={product} />
     </>
   );
 }

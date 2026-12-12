@@ -1,7 +1,7 @@
 import { productApi } from "./api";
 
 export const productService = {
-  // params: { keyword, categoryId } (không bắt buộc)
+  // params: { keyword, categoryId, brandId, size, color, minPrice, maxPrice, sort: price_asc|price_desc|newest }
   getAll: async (params) => {
     const response = await productApi.get("/products", { params });
     return response.data;
@@ -32,4 +32,16 @@ export const productService = {
     (await productApi.post(`/products/${productId}/images`, data)).data,
   removeImage: async (productId, imageId) =>
     productApi.delete(`/products/${productId}/images/${imageId}`),
+
+  // Đánh giá: { averageRating, count, fitCounts: { TIGHT, FIT, LOOSE }, reviews }
+  getReviews: async (productId) => (await productApi.get(`/products/${productId}/reviews`)).data,
+  // data: { customerId, variantId, rating, fit, comment, displayName }
+  addReview: async (productId, data) => (await productApi.post(`/products/${productId}/reviews`, data)).data,
+  removeReview: async (id) => productApi.delete(`/reviews/${id}`),
+
+  // Bảng quy đổi size theo thương hiệu
+  getSizeCharts: async (brandId) => (await productApi.get(`/brands/${brandId}/size-charts`)).data,
+  addSizeChart: async (brandId, data) => (await productApi.post(`/brands/${brandId}/size-charts`, data)).data,
+  updateSizeChart: async (id, data) => (await productApi.put(`/size-charts/${id}`, data)).data,
+  removeSizeChart: async (id) => productApi.delete(`/size-charts/${id}`),
 };

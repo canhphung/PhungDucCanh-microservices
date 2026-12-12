@@ -10,6 +10,7 @@ import ErrorAlert from "../../components/admin/ErrorAlert";
 import OrderTotal from "../../components/OrderTotal";
 import StatusChip from "../../components/admin/StatusChip";
 import { PAYMENT_METHOD, needsPayment } from "../../utils/payment";
+import { canRequestReturn } from "../../utils/returnStatus";
 
 /** Lịch sử mua hàng; hủy được đơn khi còn chờ xác nhận. */
 export default function MyOrdersPage() {
@@ -38,7 +39,10 @@ export default function MyOrdersPage() {
 
   return (
     <>
-      <h1 className="mb-6 text-3xl font-semibold tracking-tight">Đơn hàng của tôi</h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Đơn hàng của tôi</h1>
+        <Button asChild variant="outline" size="sm"><Link to="/returns">Đổi/Trả của tôi</Link></Button>
+      </div>
       <ErrorAlert error={error} className="mb-6" />
       {orders.length === 0 && !error && <p className="text-muted-foreground">Bạn chưa có đơn hàng nào.</p>}
 
@@ -58,7 +62,9 @@ export default function MyOrdersPage() {
                 {o.items.map((i) => (
                   <li key={i.id} className="flex justify-between gap-4">
                     <span>{i.productName} · size {i.size} · {i.color}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{formatPrice(i.unitPrice)} × {i.quantity}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {formatPrice(i.unitPrice)} × {i.quantity}{i.returnedQuantity > 0 && ` · đã trả ${i.returnedQuantity}`}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -75,6 +81,7 @@ export default function MyOrdersPage() {
                   <Button variant="destructive" size="sm" onClick={() => handleCancel(o)}>Hủy đơn</Button>
                 </div>
               )}
+              {canRequestReturn(o) && <Button asChild variant="outline" size="sm"><Link to={`/orders/${o.id}/return`}>Đổi/Trả</Link></Button>}
             </CardFooter>
           </Card>
         ))}

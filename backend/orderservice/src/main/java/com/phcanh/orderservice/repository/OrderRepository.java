@@ -4,6 +4,7 @@ import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderStatus;
 import com.phcanh.orderservice.entity.PaymentMethod;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -34,4 +35,37 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")
     Optional<Order> lockById(@Param("id") Long id);
+
+    // Khách đã nhận (COMPLETED) đơn có mẫu giày này chưa (Product kiểm tra trước khi cho đánh giá)
+    boolean existsByCustomerIdAndStatusAndItems_ProductId(Long customerId, OrderStatus status, Long productId);
+
+    // Mốc giao thành công: đơn COMPLETED cũ (trước khi có completed_at) lấy paid_at, rồi created_at
+    String DONE_AT = "coalesce(o.completedAt, o.paidAt, o.createdAt)";
+
+    // [ngày giờ giao, total_amount] của đơn COMPLETED trong khoảng
+    @Query("select " + DONE_AT + ", o.totalAmount from Order o"
+            + " where o.status = com.phcanh.orderservice.entity.OrderStatus.COMPLETED"
+            + " and " + DONE_AT + " >= :from and " + DONE_AT + " < :to")
+    List<Object[]> completedRevenue(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    // [status, số đơn] theo ngày tạo
+    @Query("select o.status, count(o) from Order o where o.createdAt >= :from and o.createdAt < :to group by o.status")
+    List<Object[]> countByStatus(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    // [variantId, tên, size, màu, số đôi bán] của đơn COMPLETED, nhiều nhất trước. max(): tên/size chụp có thể khác nhau giữa các đơn
+    @Query("select i.variantId, max(i.productName), max(i.size), max(i.color), sum(i.quantity - coalesce(i.returnedQuantity, 0))"
+            + " from OrderItem i join i.order o"
+            + " where o.status = com.phcanh.orderservice.entity.OrderStatus.COMPLETED"
+            + " and " + DONE_AT + " >= :from and " + DONE_AT + " < :to"
+            + " group by i.variantId having sum(i.quantity - coalesce(i.returnedQuantity, 0)) > 0"
+            + " order by sum(i.quantity - coalesce(i.returnedQuantity, 0)) desc")
+    List<Object[]> topVariants(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable page);
+
+    // [productId, số đôi bán] của đơn COMPLETED, nhiều nhất trước
+    @Query("select i.productId, sum(i.quantity - coalesce(i.returnedQuantity, 0))"
+            + " from OrderItem i join i.order o"
+            + " where o.status = com.phcanh.orderservice.entity.OrderStatus.COMPLETED"
+            + " group by i.productId having sum(i.quantity - coalesce(i.returnedQuantity, 0)) > 0"
+            + " order by sum(i.quantity - coalesce(i.returnedQuantity, 0)) desc")
+    List<Object[]> topProducts(Pageable page);
 }

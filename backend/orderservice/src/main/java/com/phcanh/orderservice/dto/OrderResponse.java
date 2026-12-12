@@ -23,6 +23,7 @@ public record OrderResponse(
         String cancelReason,
         LocalDateTime createdAt,
         LocalDateTime paidAt,      // null = chưa thu tiền
+        LocalDateTime completedAt, // thời điểm giao thành công, đơn cũ có thể null
         List<Item> items
 ) {
     // Tên, size, màu, đơn giá là bản chụp tại thời điểm mua
@@ -35,6 +36,7 @@ public record OrderResponse(
             String color,
             BigDecimal unitPrice,
             Integer quantity,
+            Integer returnedQuantity,
             BigDecimal amount
     ) {}
 }

@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
@@ -54,6 +55,11 @@ public class OrderItem {
 
     @Column(nullable = false)
     private Integer quantity;
+
+    // Số đôi khách đã trả (Return báo qua /returns). DEFAULT 0 để thêm cột vào bảng đã có dữ liệu
+    @ColumnDefault("0")
+    @Column(name = "returned_quantity")
+    private Integer returnedQuantity = 0;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "order_id")

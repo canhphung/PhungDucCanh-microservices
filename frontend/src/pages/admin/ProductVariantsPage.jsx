@@ -18,6 +18,7 @@ import SizeTag from "../../components/admin/SizeTag";
 import StatusChip from "../../components/admin/StatusChip";
 
 const EMPTY = { size: "", color: "", sku: "", price: "", active: true };
+const FIT = { TIGHT: "Chật", FIT: "Vừa chân", LOOSE: "Rộng" };
 
 /** Quản lý biến thể size/màu và ảnh của 1 mẫu giày. */
 export default function ProductVariantsPage() {
@@ -29,12 +30,15 @@ export default function ProductVariantsPage() {
   const [imageUrl, setImageUrl] = useState("");
   const [imageError, setImageError] = useState(null);
   const [stock, setStock] = useState(null); // { variantId: available }, tồn kho do Inventory quản lý
+  const [reviews, setReviews] = useState(null);
+  const [reviewError, setReviewError] = useState(null);
 
   const load = () => {
     productService.getById(id).then(setProduct).catch((e) => setError(getApiError(e)));
     inventoryService.getAll({ productId: id })
       .then((list) => setStock(Object.fromEntries(list.map((s) => [s.variantId, s.available]))))
       .catch(() => setStock("error"));
+    productService.getReviews(id).then(setReviews).catch((e) => setReviewError(getApiError(e)));
   };
 
   useEffect(() => {
@@ -98,6 +102,17 @@ export default function ProductVariantsPage() {
     if (!confirm("Xóa ảnh này?")) return;
     await productService.removeImage(id, imageId);
     load();
+  }
+
+  async function handleDeleteReview(r) {
+    if (!confirm(`Gỡ đánh giá của "${r.displayName}"?`)) return;
+    try {
+      await productService.removeReview(r.id);
+      setReviewError(null);
+      load();
+    } catch (err) {
+      setReviewError(getApiError(err));
+    }
   }
 
   if (!product) return <ErrorAlert error={error} />;
@@ -192,6 +207,30 @@ export default function ProductVariantsPage() {
           </figure>
         ))}
       </div>
+
+      <h2 className="mt-10 mb-4 text-xl font-semibold tracking-tight">
+        Đánh giá{reviews?.count > 0 && <span className="text-muted-foreground tabular-nums"> · {reviews.count} lượt, trung bình {reviews.averageRating.toFixed(1)}/5</span>}
+      </h2>
+      <ErrorAlert error={reviewError} className="mb-4" />
+      <Card className="py-0">
+        {reviews === null && !reviewError && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải đánh giá…</p>}
+        {reviews?.reviews.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có đánh giá nào cho mẫu giày này.</p>}
+        {reviews?.reviews.length > 0 && (
+          <ul className="divide-y">
+            {reviews.reviews.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {r.displayName} <span className="font-normal text-muted-foreground tabular-nums">· {r.rating}/5 · {FIT[r.fit]}{r.size && ` · size ${r.size}`} · {new Date(r.createdAt).toLocaleDateString("vi-VN")}</span>
+                  </p>
+                  {r.comment && <p className="mt-1 text-pretty">{r.comment}</p>}
+                </div>
+                <Button variant="outline" size="sm" onClick={() => handleDeleteReview(r)}><Trash2 />Gỡ</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </>
   );
 }
