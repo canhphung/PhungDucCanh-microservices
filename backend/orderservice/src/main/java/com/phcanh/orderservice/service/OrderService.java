@@ -1,5 +1,6 @@
 package com.phcanh.orderservice.service;
 
+import com.phcanh.orderservice.messaging.OrderEventProducer;
 import com.phcanh.orderservice.client.CustomerClient;
 import com.phcanh.orderservice.client.InventoryClient;
 import com.phcanh.orderservice.client.PaymentClient;
@@ -42,15 +43,18 @@ public class OrderService {
     private final InventoryClient inventoryClient;
     private final PromotionClient promotionClient;
     private final PaymentClient paymentClient;
+    private final OrderEventProducer orderEventProducer;
 
     public OrderService(OrderRepository repository, ProductClient productClient, CustomerClient customerClient,
-                        InventoryClient inventoryClient, PromotionClient promotionClient, PaymentClient paymentClient) {
+                        InventoryClient inventoryClient, PromotionClient promotionClient, PaymentClient paymentClient,
+                        OrderEventProducer orderEventProducer) {
         this.repository = repository;
         this.productClient = productClient;
         this.customerClient = customerClient;
         this.inventoryClient = inventoryClient;
         this.promotionClient = promotionClient;
         this.paymentClient = paymentClient;
+        this.orderEventProducer = orderEventProducer;
     }
 
     // Chuyển trạng thái Admin được làm bằng PATCH /status. Hủy đơn đi qua POST /cancel để trả hàng về kho.
@@ -316,8 +320,8 @@ public class OrderService {
             order.setPaidAt(LocalDateTime.now());
         }
         if (status == OrderStatus.SHIPPING) {
-            // false = đơn tạo trước khi có Inventory nên không có hàng giữ để xuất; vẫn cho giao như trước đây
-            inventoryClient.commit(order.getId());
+            // Inventory xuất kho bất đồng bộ qua RabbitMQ (gửi sau khi commit), Inventory tắt cũng không chặn giao hàng
+            orderEventProducer.shipping(order.getId());
         }
         order.setStatus(status);
         return toResponse(repository.save(order));
@@ -337,7 +341,9 @@ public class OrderService {
         }
         switch (order.getStatus()) {
             case CANCELLED -> {
-                // Hủy lại = thử trả lượt mã lần nữa (lần trước Promotion có thể đang tắt)
+                // Hủy lại = gửi lại lệnh trả kho (release idempotent; lần trước RabbitMQ lẫn Inventory có thể cùng lỗi,
+                // hoặc message đã vào DLQ) và thử trả lượt mã lần nữa (lần trước Promotion có thể đang tắt)
+                orderEventProducer.cancelled(order.getId(), order.getCancelReason());
                 if (order.getVoucherCode() != null) {
                     releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
                 }
@@ -356,9 +362,9 @@ public class OrderService {
         if (order.getPaidAt() != null) {
             paymentClient.refundCancelledOrder(order.getId(), order.getTotalAmount(), reasonOf(request, customerId));
         }
-        // Inventory lỗi => ném ra, đơn giữ nguyên trạng thái để thử lại.
-        // Promotion lỗi thì vẫn hủy (hàng đã về kho, không để đơn còn sống); bấm hủy lại để trả lượt mã
-        inventoryClient.release(order.getId());
+        // Trả hàng về kho bất đồng bộ qua RabbitMQ (gửi sau khi commit; Inventory tắt thì message chờ trong queue).
+        // Promotion lỗi thì vẫn hủy; bấm hủy lại để trả lượt mã
+        orderEventProducer.cancelled(order.getId(), reasonOf(request, customerId));
         if (order.getVoucherCode() != null) {
             releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
         }
