@@ -11,7 +11,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -25,7 +24,7 @@ import java.math.BigDecimal;
  *   - size 40, Trắng, SKU AF1-WHT-40
  *   - size 41, Trắng, SKU AF1-WHT-41
  *   - size 41, Đen,   SKU AF1-BLK-41
- * Khách hàng mua BIẾN THỂ, tồn kho cũng tính theo biến thể.
+ * Khách hàng mua BIẾN THỂ. Tồn kho theo biến thể do Inventory Service quản lý.
  *
  * Mỗi mẫu giày không được có 2 biến thể trùng (size, màu).
  */
@@ -59,12 +58,6 @@ public class ProductVariant {
     @DecimalMin(value = "0.0", message = "Giá phải >= 0")
     @Column(precision = 15, scale = 2)
     private BigDecimal price;
-
-    // Tồn kho theo size/màu. Lab 02 tạm lưu ở đây,
-    // sau này chuyển sang Inventory Service.
-    @Min(value = 0, message = "Số lượng phải >= 0")
-    @Column(nullable = false)
-    private Integer quantity = 0;
 
     @Column(nullable = false)
     private Boolean active = true;

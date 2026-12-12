@@ -9,6 +9,8 @@ import com.phcanh.productservice.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductVariantService {
@@ -28,7 +30,24 @@ public class ProductVariantService {
         return repository.findByProductId(productId).stream().map(VariantResponse::from).toList();
     }
 
-    /** Lấy 1 biến thể theo id (Order Service gọi khi đặt hàng). */
+    /** Lấy nhiều biến thể một lần (Order đặt hàng, Inventory nhập kho). Thiếu id nào => 404. */
+    public List<VariantResponse> getByIds(List<Long> ids) {
+        List<Long> unique = ids.stream().distinct().toList();
+        if (unique.size() > 100) {
+            throw new IllegalArgumentException("Tối đa 100 biến thể mỗi lần");
+        }
+        Map<Long, ProductVariant> found = repository.findAllById(unique).stream()
+                .collect(Collectors.toMap(ProductVariant::getId, v -> v));
+        return unique.stream()
+                .map(id -> {
+                    ProductVariant v = found.get(id);
+                    if (v == null) throw new ResourceNotFoundException("Không tìm thấy biến thể id = " + id);
+                    return VariantResponse.from(v);
+                })
+                .toList();
+    }
+
+    /** Lấy 1 biến thể theo id. */
     public VariantResponse getById(Long id) {
         return VariantResponse.from(findEntity(id));
     }
@@ -95,7 +114,6 @@ public class ProductVariantService {
         target.setColor(source.color().trim());
         target.setSku(source.sku().trim().toUpperCase());
         target.setPrice(source.price()); // null = dùng giá mẫu giày
-        target.setQuantity(source.quantity() != null ? source.quantity() : 0);
         target.setActive(source.active() != null ? source.active() : true);
     }
 }

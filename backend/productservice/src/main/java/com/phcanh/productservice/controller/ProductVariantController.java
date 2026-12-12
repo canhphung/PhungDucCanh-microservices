@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -24,7 +25,8 @@ import java.util.List;
  *   POST   /api/products/{productId}/variants               => thêm biến thể
  *   PUT    /api/products/{productId}/variants/{variantId}   => sửa biến thể
  *   DELETE /api/products/{productId}/variants/{variantId}   => xóa biến thể
- *   GET    /api/variants/{id}                               => xem 1 biến thể (dùng cho Order ở Lab 03)
+ *   GET    /api/variants/{id}                               => xem 1 biến thể
+ *   GET    /api/variants?ids=1,2,3                          => nhiều biến thể một lần (Order, Inventory)
  */
 @RestController
 @RequestMapping("/api")
@@ -59,6 +61,11 @@ public class ProductVariantController {
                                        @PathVariable Long variantId) {
         service.delete(productId, variantId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/variants")
+    public List<VariantResponse> getByIds(@RequestParam List<Long> ids) {
+        return service.getByIds(ids);
     }
 
     @GetMapping("/variants/{id}")

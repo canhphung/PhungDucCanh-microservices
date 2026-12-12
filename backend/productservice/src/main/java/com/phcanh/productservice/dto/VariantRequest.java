@@ -1,6 +1,5 @@
 package com.phcanh.productservice.dto;
 
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -24,9 +23,6 @@ public record VariantRequest(
 
         @Positive(message = "Giá phải lớn hơn 0")
         BigDecimal price,
-
-        @Min(value = 0, message = "Số lượng phải >= 0")
-        Integer quantity,
 
         Boolean active
 ) {}
