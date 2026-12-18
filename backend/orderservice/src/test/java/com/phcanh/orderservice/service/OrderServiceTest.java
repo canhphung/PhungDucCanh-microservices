@@ -5,6 +5,8 @@ import com.phcanh.orderservice.dto.OrderStatsResponse.DailyRevenue;
 import com.phcanh.orderservice.entity.Order;
 import com.phcanh.orderservice.entity.OrderItem;
 import com.phcanh.orderservice.entity.OrderStatus;
+import com.phcanh.orderservice.exception.BadRequestException;
+import com.phcanh.orderservice.exception.ConflictException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -12,7 +14,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OrderServiceTest {
@@ -47,14 +51,31 @@ class OrderServiceTest {
 
     @Test
     void rejectsOverReturnForeignItemAndNotCompleted() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(BadRequestException.class,
                 () -> OrderService.applyReturn(completedOrder(), List.of(new Line(1L, 3))));
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(BadRequestException.class,
                 () -> OrderService.applyReturn(completedOrder(), List.of(new Line(9L, 1))));
         Order shipping = completedOrder();
         shipping.setStatus(OrderStatus.SHIPPING);
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(ConflictException.class,
                 () -> OrderService.applyReturn(shipping, List.of(new Line(1L, 1))));
+    }
+
+    @Test
+    void parsesOrderIdFromKeyword() {
+        assertEquals(12L, OrderService.parseId("#12"));
+        assertEquals(12L, OrderService.parseId("12"));
+        assertNull(OrderService.parseId("Nguyen"));
+        assertNull(OrderService.parseId("#"));
+        assertNull(OrderService.parseId("99999999999999999999")); // quá dài, không tràn Long
+    }
+
+    @Test
+    void rejectsFromAfterTo() {
+        LocalDate d = LocalDate.of(2026, 12, 1);
+        assertThrows(BadRequestException.class, () -> OrderService.checkRange(d.plusDays(1), d));
+        assertDoesNotThrow(() -> OrderService.checkRange(d, d));
+        assertDoesNotThrow(() -> OrderService.checkRange(null, d));
     }
 
     @Test

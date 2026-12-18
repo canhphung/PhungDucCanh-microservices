@@ -1,6 +1,7 @@
 package com.phcanh.returnservice.client;
 
 import com.phcanh.returnservice.dto.VariantSummary;
+import com.phcanh.returnservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -16,6 +17,8 @@ public class ProductClient {
     }
 
     public VariantSummary getVariant(Long variantId) {
-        return restClient.get().uri("/api/variants/{id}", variantId).retrieve().body(VariantSummary.class);
+        VariantSummary v = restClient.get().uri("/api/variants/{id}", variantId).retrieve().body(VariantSummary.class);
+        if (v == null) throw new BadGatewayException("Product Service trả về dữ liệu rỗng");
+        return v;
     }
 }

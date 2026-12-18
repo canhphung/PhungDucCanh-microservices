@@ -9,22 +9,25 @@ import { formatPrice } from "../../utils/format";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import OrderTotal from "../../components/OrderTotal";
 import StatusChip from "../../components/admin/StatusChip";
+import Pagination from "../../components/admin/Pagination";
 import { PAYMENT_METHOD, needsPayment } from "../../utils/payment";
 import { canRequestReturn } from "../../utils/returnStatus";
 
 /** Lịch sử mua hàng; hủy được đơn khi còn chờ xác nhận. */
 export default function MyOrdersPage() {
-  const [orders, setOrders] = useState([]);
+  const [data, setData] = useState(null); // PageResponse, mới nhất trước
+  const [page, setPage] = useState(0);
   const [error, setError] = useState(null);
+  const orders = data?.content ?? [];
 
   const load = () =>
-    orderService.getAll({ customerId: CUSTOMER_ID })
-      .then((data) => setOrders(data.sort((a, b) => b.id - a.id)))
+    orderService.search({ customerId: CUSTOMER_ID, page, size: 10 })
+      .then(setData)
       .catch((e) => setError(getApiError(e)));
 
   useEffect(() => {
     load();
-  }, []);
+  }, [page]);
 
   async function handleCancel(order) {
     if (!confirm(`Hủy đơn #${order.id}?`)) return;
@@ -44,7 +47,7 @@ export default function MyOrdersPage() {
         <Button asChild variant="outline" size="sm"><Link to="/returns">Đổi/Trả của tôi</Link></Button>
       </div>
       <ErrorAlert error={error} className="mb-6" />
-      {orders.length === 0 && !error && <p className="text-muted-foreground">Bạn chưa có đơn hàng nào.</p>}
+      {data && orders.length === 0 && !error && <p className="text-muted-foreground">Bạn chưa có đơn hàng nào.</p>}
 
       <div className="grid max-w-3xl gap-4">
         {orders.map((o) => (
@@ -86,6 +89,7 @@ export default function MyOrdersPage() {
           </Card>
         ))}
       </div>
+      <div className="max-w-3xl"><Pagination data={data} onChange={setPage} /></div>
     </>
   );
 }

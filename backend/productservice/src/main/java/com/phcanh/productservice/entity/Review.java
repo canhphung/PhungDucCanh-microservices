@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -26,7 +27,9 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "reviews",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"customer_id", "product_id"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"customer_id", "product_id"}),
+        // Danh sách đánh giá của 1 mẫu, mới nhất trước
+        indexes = @Index(name = "idx_reviews_product_created", columnList = "product_id, created_at"))
 @Getter
 @Setter
 @NoArgsConstructor

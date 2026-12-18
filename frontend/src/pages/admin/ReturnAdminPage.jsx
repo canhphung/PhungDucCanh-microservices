@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +12,7 @@ import { RETURN_STATUS, RETURN_TYPE } from "../../utils/returnStatus";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Pagination from "../../components/admin/Pagination";
 import StatusChip from "../../components/admin/StatusChip";
 
 const STATUS_TONE = { PENDING: "warning", RECEIVED: "warning", APPROVED: "success", REJECTED: "error", CANCELLED: undefined };
@@ -18,8 +20,10 @@ const time = (dt) => (dt ? new Date(dt).toLocaleString("vi-VN") : "");
 
 /** Yêu cầu đổi size / trả hàng: xác nhận đã nhận giày, duyệt hoặc từ chối. */
 export default function ReturnAdminPage() {
-  const [filter, setFilter] = useState({ status: "", type: "" });
-  const [requests, setRequests] = useState(null);
+  const [filter, setFilter] = useState({ status: "", type: "", from: "", to: "" });
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState(null); // PageResponse yêu cầu
+  const requests = data?.content;
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
   // Duyệt trả 502 = tiền và kho đã xong nhưng chưa báo được Order; response không có cờ order_notified nên nhớ ở đây để hiện "Duyệt lại"
@@ -30,9 +34,11 @@ export default function ReturnAdminPage() {
 
   const load = () => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
-    returnService.getAll(params).then(setRequests).catch((e) => setError(getApiError(e)));
+    returnService.search({ ...params, page }).then(setData).catch((e) => setError(getApiError(e)));
   };
-  useEffect(load, [filter]);
+  useEffect(load, [filter, page]);
+  // Đổi bộ lọc thì về trang đầu
+  const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
   async function run(id, action) {
     setBusyId(id);
@@ -82,16 +88,22 @@ export default function ReturnAdminPage() {
 
       <div className="mb-4 flex flex-wrap gap-4">
         <Field label="Trạng thái" className="w-fit">
-          <NativeSelect className="w-48" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+          <NativeSelect className="w-48" value={filter.status} onChange={(e) => applyFilter({ status: e.target.value })}>
             <NativeSelectOption value="">Tất cả</NativeSelectOption>
             {Object.entries(RETURN_STATUS).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
         <Field label="Loại" className="w-fit">
-          <NativeSelect className="w-40" value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
+          <NativeSelect className="w-40" value={filter.type} onChange={(e) => applyFilter({ type: e.target.value })}>
             <NativeSelectOption value="">Tất cả</NativeSelectOption>
             {Object.entries(RETURN_TYPE).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
           </NativeSelect>
+        </Field>
+        <Field label="Từ ngày" className="w-fit">
+          <Input type="date" className="w-40" value={filter.from} max={filter.to || undefined} onChange={(e) => applyFilter({ from: e.target.value })} />
+        </Field>
+        <Field label="Đến ngày" className="w-fit">
+          <Input type="date" className="w-40" value={filter.to} min={filter.from || undefined} onChange={(e) => applyFilter({ to: e.target.value })} />
         </Field>
       </div>
       <ErrorAlert error={error} className="mb-4" />
@@ -143,8 +155,9 @@ export default function ReturnAdminPage() {
             ))}
           </TableBody>
         </Table>
-        {requests === null && !error && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải yêu cầu…</p>}
+        {data === null && !error && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải yêu cầu…</p>}
         {requests?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Không có yêu cầu nào khớp bộ lọc.</p>}
+        <Pagination data={data} onChange={setPage} />
       </Card>
 
       <Sheet open={rejecting !== null} onOpenChange={(open) => !open && setRejecting(null)}>

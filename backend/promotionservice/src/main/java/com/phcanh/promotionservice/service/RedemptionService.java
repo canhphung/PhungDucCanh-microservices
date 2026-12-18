@@ -9,9 +9,13 @@ import com.phcanh.promotionservice.entity.UsageStatus;
 import com.phcanh.promotionservice.entity.Voucher;
 import com.phcanh.promotionservice.entity.VoucherStatus;
 import com.phcanh.promotionservice.entity.VoucherUsage;
+import com.phcanh.promotionservice.exception.BadRequestException;
+import com.phcanh.promotionservice.exception.ConflictException;
 import com.phcanh.promotionservice.exception.ResourceNotFoundException;
 import com.phcanh.promotionservice.repository.VoucherRepository;
 import com.phcanh.promotionservice.repository.VoucherUsageRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +35,8 @@ import java.util.Optional;
  */
 @Service
 public class RedemptionService {
+
+    private static final Logger log = LoggerFactory.getLogger(RedemptionService.class);
 
     private final VoucherRepository voucherRepository;
     private final VoucherUsageRepository usageRepository;
@@ -58,10 +64,10 @@ public class RedemptionService {
         if (existing.isPresent()) {
             VoucherUsage u = existing.get();
             if (u.getStatus() == UsageStatus.RELEASED) {
-                throw new IllegalStateException("Đơn hàng đã trả lại mã giảm giá, không thể dùng lại");
+                throw new ConflictException("Đơn hàng đã trả lại mã giảm giá, không thể dùng lại");
             }
             if (!u.getVoucher().getCode().equals(code)) {
-                throw new IllegalStateException("Đơn hàng đã áp dụng mã giảm giá khác");
+                throw new ConflictException("Đơn hàng đã áp dụng mã giảm giá khác");
             }
             return VoucherUsageResponse.from(u);
         }
@@ -76,7 +82,9 @@ public class RedemptionService {
         u.setDiscountAmount(r.discountAmount());
         u.setUsedAt(LocalDateTime.now());
         v.setUsedCount(v.getUsedCount() + 1);
-        return VoucherUsageResponse.from(usageRepository.save(u));
+        VoucherUsage saved = usageRepository.save(u);
+        log.info("Dùng mã voucherId={} orderId={} usageId={}", v.getId(), request.orderId(), saved.getId());
+        return VoucherUsageResponse.from(saved);
     }
 
     /**
@@ -107,6 +115,7 @@ public class RedemptionService {
                 tombstone.setUsedAt(LocalDateTime.now());
                 tombstone.setReleasedAt(tombstone.getUsedAt());
                 usageRepository.save(tombstone);
+                log.warn("Trả mã trước khi redeem tới, ghi sẵn RELEASED orderId={} voucherId={}", orderId, v.getId());
             }
             return;
         }
@@ -114,28 +123,29 @@ public class RedemptionService {
         if (u.getStatus() == UsageStatus.RELEASED) return;
         // code gửi lên khác mã thực tế của đơn: khóa đúng voucher của usage
         Voucher target = u.getVoucher().getId().equals(v.getId()) ? v
-                : voucherRepository.lockById(u.getVoucher().getId()).orElseThrow();
+                : voucherRepository.lockById(u.getVoucher().getId()).orElseThrow(RedemptionService::codeNotFound);
         u.setStatus(UsageStatus.RELEASED);
         u.setReleasedAt(LocalDateTime.now());
         target.setUsedCount(target.getUsedCount() - 1);
+        log.info("Trả mã voucherId={} orderId={}", target.getId(), orderId);
     }
 
     /** Kiểm tra điều kiện theo đúng thứ tự trong thiết kế, hợp lệ thì trả kết quả tính tiền. */
     private DiscountCalculator.Result check(Voucher v, Long customerId, List<VoucherLine> items) {
         LocalDateTime now = LocalDateTime.now();
-        if (v.getStatus() == VoucherStatus.INACTIVE) throw new IllegalArgumentException("Mã giảm giá đã ngừng áp dụng");
-        if (now.isBefore(v.getStartAt())) throw new IllegalArgumentException("Mã giảm giá chưa đến thời gian áp dụng");
-        if (now.isAfter(v.getEndAt())) throw new IllegalArgumentException("Mã giảm giá đã hết hạn");
-        if (v.isExhausted()) throw new IllegalArgumentException("Mã giảm giá đã hết lượt sử dụng");
+        if (v.getStatus() == VoucherStatus.INACTIVE) throw new BadRequestException("Mã giảm giá đã ngừng áp dụng");
+        if (now.isBefore(v.getStartAt())) throw new BadRequestException("Mã giảm giá chưa đến thời gian áp dụng");
+        if (now.isAfter(v.getEndAt())) throw new BadRequestException("Mã giảm giá đã hết hạn");
+        if (v.isExhausted()) throw new BadRequestException("Mã giảm giá đã hết lượt sử dụng");
         long used = usageRepository.countByVoucherIdAndCustomerIdAndStatus(v.getId(), customerId, UsageStatus.APPLIED);
-        if (used >= v.getUsageLimitPerCustomer()) throw new IllegalArgumentException("Bạn đã dùng hết lượt cho mã này");
+        if (used >= v.getUsageLimitPerCustomer()) throw new BadRequestException("Bạn đã dùng hết lượt cho mã này");
 
         DiscountCalculator.Result r = DiscountCalculator.calculate(v, items);
         if (r.eligibleAmount().signum() == 0) {
-            throw new IllegalArgumentException("Không có sản phẩm nào trong đơn thuộc phạm vi áp dụng của mã");
+            throw new BadRequestException("Không có sản phẩm nào trong đơn thuộc phạm vi áp dụng của mã");
         }
         if (r.eligibleAmount().compareTo(v.getMinOrderAmount()) < 0) {
-            throw new IllegalArgumentException("Đơn hàng chưa đạt giá trị tối thiểu " + money(v.getMinOrderAmount()) + "đ để dùng mã");
+            throw new BadRequestException("Đơn hàng chưa đạt giá trị tối thiểu " + money(v.getMinOrderAmount()) + "đ để dùng mã");
         }
         return r;
     }

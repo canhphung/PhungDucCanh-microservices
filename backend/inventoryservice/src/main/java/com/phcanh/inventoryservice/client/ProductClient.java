@@ -1,6 +1,7 @@
 package com.phcanh.inventoryservice.client;
 
 import com.phcanh.inventoryservice.dto.ProductVariantInfo;
+import com.phcanh.inventoryservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -21,13 +22,22 @@ public class ProductClient {
 
     // Thiếu id nào thì Product trả 404 "Không tìm thấy biến thể id = x"
     public List<ProductVariantInfo> getVariants(Collection<Long> ids) {
-        return restClient.get()
+        List<ProductVariantInfo> body = restClient.get()
                 .uri(b -> b.path("/api/variants").queryParam("ids", ids.toArray()).build())
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
+        return requireBody(body);
     }
 
     public List<ProductVariantInfo.Product> getProducts() {
-        return restClient.get().uri("/api/products").retrieve().body(new ParameterizedTypeReference<>() {});
+        List<ProductVariantInfo.Product> body =
+                restClient.get().uri("/api/products").retrieve().body(new ParameterizedTypeReference<>() {});
+        return requireBody(body);
+    }
+
+    // Body rỗng là lỗi của Product (502), không coi là danh sách rỗng
+    private static <T> T requireBody(T body) {
+        if (body == null) throw new BadGatewayException("Product Service trả về dữ liệu rỗng");
+        return body;
     }
 }

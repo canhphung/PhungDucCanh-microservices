@@ -36,10 +36,11 @@ public class OrderEventConsumer {
 
     @RabbitListener(queues = RabbitMQConfig.INVENTORY_QUEUE)
     public void receive(OrderEvent event) {
-        log.info("Nhận sự kiện đơn hàng: {} (thread {})", event, Thread.currentThread().getName());
+        log.info("Nhận sự kiện đơn hàng #{} {}", event.orderId(), event.eventType());
         Set<ConstraintViolation<OrderEvent>> errors = validator.validate(event);
         if (!errors.isEmpty()) {
             String message = errors.stream().map(ConstraintViolation::getMessage).sorted().collect(Collectors.joining("; "));
+            log.warn("Message đơn hàng không hợp lệ, chuyển DLQ: {}", message);
             throw new AmqpRejectAndDontRequeueException("Message không hợp lệ: " + message); // -> DLQ, không xử lý
         }
         try {
@@ -48,13 +49,14 @@ public class OrderEventConsumer {
                 log.info("Đã xuất kho cho đơn #{}", event.orderId());
             } else {
                 reservationService.release(ReferenceType.ORDER, event.orderId());
-                log.info("Đã trả hàng về kho cho đơn #{} ({})", event.orderId(), event.reason());
+                log.info("Đã trả hàng về kho cho đơn #{}", event.orderId());
             }
         } catch (ResourceNotFoundException noReservation) {
             // Đơn tạo trước khi có Inventory: không có hàng giữ, không có gì để làm
             log.info("Đơn #{} không có hàng đang giữ, bỏ qua", event.orderId());
         } catch (ConflictException conflict) {
             // Vd: xuất kho đơn đã trả hàng. Thử lại cũng không khác, chuyển DLQ để người kiểm tra
+            log.warn("Đơn #{} {} xung đột trạng thái, chuyển DLQ: {}", event.orderId(), event.eventType(), conflict.getMessage());
             throw new AmqpRejectAndDontRequeueException("Đơn #" + event.orderId() + ": " + conflict.getMessage(), conflict);
         }
     }

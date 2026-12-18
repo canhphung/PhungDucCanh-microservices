@@ -9,12 +9,19 @@ import com.phcanh.orderservice.dto.TopProductResponse;
 import com.phcanh.orderservice.dto.CancelOrderRequest;
 import com.phcanh.orderservice.dto.OrderPaidRequest;
 import com.phcanh.orderservice.dto.OrderInfoRequest;
+import com.phcanh.orderservice.dto.PageResponse;
 import com.phcanh.orderservice.entity.OrderStatus;
+import com.phcanh.orderservice.entity.PaymentMethod;
 import com.phcanh.orderservice.service.OrderService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -30,7 +37,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- *   GET    /api/orders?customerId=&status=        => danh sách / lọc
+ *   GET    /api/orders?customerId=&status=&paymentMethod=&from=&to=&q=&page=&size= => danh sách phân trang
  *   GET    /api/orders/{id}?customerId=           => chi tiết (kèm items); customerId khác chủ đơn => 404
  *   POST   /api/orders                            => đặt hàng (gọi Product Service lấy giá)
  *   PUT    /api/orders/{id}?customerId=           => sửa địa chỉ, ghi chú
@@ -43,6 +50,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/orders")
+@Validated
 public class OrderController {
 
     private final OrderService service;
@@ -52,14 +60,23 @@ public class OrderController {
     }
 
     @GetMapping
-    public List<OrderResponse> getAll(@RequestParam(required = false) Long customerId,
-                              @RequestParam(required = false) OrderStatus status) {
-        return service.getAll(customerId, status);
+    public PageResponse<OrderResponse> getAll(
+            @RequestParam(required = false) @Positive(message = "customerId không hợp lệ") Long customerId,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) PaymentMethod paymentMethod,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) @Size(max = 100, message = "Từ khóa tối đa 100 ký tự") String q,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "page phải >= 0") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "size phải từ 1 đến 100")
+            @Max(value = 100, message = "size phải từ 1 đến 100") int size) {
+        return service.search(customerId, status, paymentMethod, from, to, q, page, size);
     }
 
     // Path cố định khai báo riêng, không bị hiểu nhầm là /{id}
     @GetMapping("/purchased")
-    public PurchaseCheckResponse purchased(@RequestParam Long customerId, @RequestParam Long productId) {
+    public PurchaseCheckResponse purchased(@RequestParam @Positive(message = "customerId không hợp lệ") Long customerId,
+                                           @RequestParam @Positive(message = "productId không hợp lệ") Long productId) {
         return service.purchased(customerId, productId);
     }
 
@@ -70,12 +87,14 @@ public class OrderController {
     }
 
     @GetMapping("/top-products")
-    public List<TopProductResponse> topProducts(@RequestParam(defaultValue = "8") int limit) {
+    public List<TopProductResponse> topProducts(@RequestParam(defaultValue = "8") @Min(value = 1, message = "limit phải từ 1 đến 50")
+                                                @Max(value = 50, message = "limit phải từ 1 đến 50") int limit) {
         return service.topProducts(limit);
     }
 
     @GetMapping("/{id}")
-    public OrderResponse getById(@PathVariable Long id, @RequestParam(required = false) Long customerId) {
+    public OrderResponse getById(@PathVariable Long id,
+                                 @RequestParam(required = false) @Positive(message = "customerId không hợp lệ") Long customerId) {
         return service.getById(id, customerId);
     }
 
@@ -85,7 +104,8 @@ public class OrderController {
     }
 
     @PutMapping("/{id}")
-    public OrderResponse updateInfo(@PathVariable Long id, @RequestParam(required = false) Long customerId,
+    public OrderResponse updateInfo(@PathVariable Long id,
+                                    @RequestParam(required = false) @Positive(message = "customerId không hợp lệ") Long customerId,
                                     @Valid @RequestBody OrderInfoRequest order) {
         return service.updateInfo(id, customerId, order);
     }

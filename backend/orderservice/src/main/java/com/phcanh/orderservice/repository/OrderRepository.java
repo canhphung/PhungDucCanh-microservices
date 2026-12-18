@@ -6,6 +6,7 @@ import com.phcanh.orderservice.entity.PaymentMethod;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,13 +15,8 @@ import java.util.Optional;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public interface OrderRepository extends JpaRepository<Order, Long> {
-
-    // SELECT * FROM orders WHERE customer_id = ?
-    List<Order> findByCustomerId(Long customerId);
-
-    // SELECT * FROM orders WHERE status = ?
-    List<Order> findByStatus(OrderStatus status);
+// JpaSpecificationExecutor: GET /api/orders lọc nhiều điều kiện tùy chọn + phân trang ở DB
+public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
 
     // Id đơn PENDING quá hạn thanh toán theo phương thức
     @Query("""
@@ -60,6 +56,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             + " group by i.variantId having sum(i.quantity - coalesce(i.returnedQuantity, 0)) > 0"
             + " order by sum(i.quantity - coalesce(i.returnedQuantity, 0)) desc")
     List<Object[]> topVariants(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable page);
+
+    // Tổng số đôi của mọi đơn đã giao (COMPLETED + RETURNED), tính cả đôi đã trả
+    @Query("select coalesce(sum(i.quantity), 0) from OrderItem i join i.order o"
+            + " where o.status in (com.phcanh.orderservice.entity.OrderStatus.COMPLETED, com.phcanh.orderservice.entity.OrderStatus.RETURNED)")
+    long pairsSold();
 
     // [productId, số đôi bán] của đơn COMPLETED, nhiều nhất trước
     @Query("select i.productId, sum(i.quantity - coalesce(i.returnedQuantity, 0))"

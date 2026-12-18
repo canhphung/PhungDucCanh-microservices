@@ -1,5 +1,6 @@
 package com.phcanh.productservice.client;
 
+import com.phcanh.productservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -29,6 +30,7 @@ public class OrderClient {
                         .build())
                 .retrieve()
                 .body(PurchaseCheckResponse.class);
-        return res != null && res.purchased();
+        if (res == null) throw new BadGatewayException("Order Service trả về dữ liệu rỗng");
+        return res.purchased();
     }
 }

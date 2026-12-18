@@ -1,5 +1,6 @@
 package com.phcanh.productservice.dto;
 
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -22,6 +23,7 @@ public record VariantRequest(
         String sku,
 
         @Positive(message = "Giá phải lớn hơn 0")
+        @Digits(integer = 13, fraction = 2, message = "Giá tối đa 13 chữ số, 2 số lẻ")
         BigDecimal price,
 
         Boolean active

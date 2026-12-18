@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -20,7 +21,7 @@ import java.time.LocalDateTime;
  * Return gọi lại /returns cùng returnRequestId thì không cộng lần hai.
  */
 @Entity
-@Table(name = "order_returns")
+@Table(name = "order_returns", indexes = @Index(name = "idx_order_returns_order_id", columnList = "order_id"))
 @Getter
 @Setter
 @NoArgsConstructor

@@ -26,7 +26,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "stock_transactions",
         uniqueConstraints = @UniqueConstraint(columnNames = {"type", "reference_type", "reference_id", "variant_id"}),
-        indexes = @Index(columnList = "variant_id"))
+        indexes = {@Index(columnList = "variant_id"), @Index(columnList = "created_at")})
 @Check(constraints = "quantity > 0")
 @Getter
 @Setter

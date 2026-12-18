@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -27,7 +28,8 @@ import java.util.List;
  * refundId, restocked, orderNotified đánh dấu từng bước đã xong khi duyệt để bấm duyệt lại an toàn.
  */
 @Entity
-@Table(name = "return_requests", indexes = {@Index(columnList = "order_id"), @Index(columnList = "customer_id")})
+@Table(name = "return_requests", indexes = {@Index(columnList = "order_id"), @Index(columnList = "customer_id"),
+        @Index(columnList = "status, created_at"), @Index(columnList = "created_at")})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -82,6 +84,7 @@ public class ReturnRequest {
 
     @OneToMany(mappedBy = "returnRequest", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
+    @BatchSize(size = 100)
     private List<ReturnItem> items = new ArrayList<>();
 
     @PrePersist

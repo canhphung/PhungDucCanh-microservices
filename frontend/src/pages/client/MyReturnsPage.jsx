@@ -10,23 +10,26 @@ import { formatPrice } from "../../utils/format";
 import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import StatusChip from "../../components/admin/StatusChip";
+import Pagination from "../../components/admin/Pagination";
 
 const TONE = { PENDING: "warning", APPROVED: "success", REJECTED: "error" };
 
 /** Các yêu cầu đổi/trả của khách; hủy được khi còn chờ gửi hàng. */
 export default function MyReturnsPage() {
-  const [requests, setRequests] = useState(null);
+  const [data, setData] = useState(null); // PageResponse, mới nhất trước
+  const [page, setPage] = useState(0);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const requests = data?.content;
 
   const load = () =>
-    returnService.getAll({ customerId: CUSTOMER_ID })
-      .then((data) => setRequests(data.sort((a, b) => b.id - a.id)))
-      .catch((e) => { setRequests((r) => r ?? []); setError(getApiError(e)); });
+    returnService.search({ customerId: CUSTOMER_ID, page, size: 10 })
+      .then(setData)
+      .catch((e) => { setData((d) => d ?? { content: [] }); setError(getApiError(e)); });
 
   useEffect(() => {
     load();
-  }, []);
+  }, [page]);
 
   async function handleCancel(r) {
     if (!confirm(`Hủy yêu cầu #${r.id}?`)) return;
@@ -86,6 +89,7 @@ export default function MyReturnsPage() {
           </Card>
         ))}
       </div>
+      <div className="max-w-3xl"><Pagination data={data} onChange={setPage} /></div>
     </>
   );
 }

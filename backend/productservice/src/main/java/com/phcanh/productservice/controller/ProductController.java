@@ -5,8 +5,11 @@ import com.phcanh.productservice.dto.ProductResponse;
 import com.phcanh.productservice.dto.ImageRequest;
 import com.phcanh.productservice.service.ProductService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,7 +24,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- *   GET    /api/products?keyword=&categoryId=&brandId=&size=&color=&minPrice=&maxPrice=&sort=
+ *   GET    /api/products?keyword=&categoryId=&brandId=&size=&color=&minPrice=&maxPrice=&active=&sort=
  *                                               => danh sách / tìm kiếm / lọc
  *   GET    /api/products/{id}                   => chi tiết (kèm category, brand, images)
  *   POST   /api/products                        => thêm mới
@@ -31,6 +34,7 @@ import java.util.List;
  *   DELETE /api/products/{id}/images/{imageId}  => xóa ảnh
  */
 @RestController
+@Validated
 @RequestMapping("/api/products")
 public class ProductController {
 
@@ -43,14 +47,15 @@ public class ProductController {
     // @RequestParam(required = false): tham số ?keyword=... có thể có hoặc không
     @GetMapping
     public List<ProductResponse> search(@RequestParam(required = false) String keyword,
-                                        @RequestParam(required = false) Long categoryId,
-                                        @RequestParam(required = false) Long brandId,
+                                        @RequestParam(required = false) @Positive(message = "categoryId phải lớn hơn 0") Long categoryId,
+                                        @RequestParam(required = false) @Positive(message = "brandId phải lớn hơn 0") Long brandId,
                                         @RequestParam(required = false) String size,
                                         @RequestParam(required = false) String color,
-                                        @RequestParam(required = false) BigDecimal minPrice,
-                                        @RequestParam(required = false) BigDecimal maxPrice,
+                                        @RequestParam(required = false) @PositiveOrZero(message = "Giá không được âm") BigDecimal minPrice,
+                                        @RequestParam(required = false) @PositiveOrZero(message = "Giá không được âm") BigDecimal maxPrice,
+                                        @RequestParam(required = false) Boolean active,
                                         @RequestParam(required = false) String sort) {
-        return service.search(keyword, categoryId, brandId, size, color, minPrice, maxPrice, sort);
+        return service.search(keyword, categoryId, brandId, size, color, minPrice, maxPrice, active, sort);
     }
 
     @GetMapping("/{id}")

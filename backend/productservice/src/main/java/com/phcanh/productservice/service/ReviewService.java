@@ -7,14 +7,19 @@ import com.phcanh.productservice.dto.ReviewResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductVariant;
 import com.phcanh.productservice.entity.Review;
+import com.phcanh.productservice.exception.BadRequestException;
 import com.phcanh.productservice.exception.ConflictException;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.ProductVariantRepository;
 import com.phcanh.productservice.repository.ReviewRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ReviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
 
     private final ReviewRepository repository;
     private final ProductService productService;
@@ -41,14 +46,15 @@ public class ReviewService {
         if (data.variantId() != null) {
             variant = variantRepository.findById(data.variantId())
                     .filter(v -> v.getProduct().getId().equals(productId))
-                    .orElseThrow(() -> new IllegalArgumentException("Biến thể không thuộc mẫu giày này"));
+                    .orElseThrow(() -> new BadRequestException("Biến thể không thuộc mẫu giày này"));
         }
         if (repository.existsByCustomerIdAndProductId(data.customerId(), productId)) {
             throw new ConflictException("Bạn đã đánh giá mẫu giày này");
         }
         // Order down => ResourceAccessException => 503, không lưu đánh giá
         if (!orderClient.hasPurchased(data.customerId(), productId)) {
-            throw new IllegalArgumentException("Bạn chỉ có thể đánh giá giày đã nhận hàng");
+            log.warn("Từ chối đánh giá: khách id={} chưa nhận mẫu giày id={}", data.customerId(), productId);
+            throw new BadRequestException("Bạn chỉ có thể đánh giá giày đã nhận hàng");
         }
 
         Review review = new Review();
@@ -61,11 +67,14 @@ public class ReviewService {
         review.setFit(data.fit());
         review.setComment(data.comment());
         // Hai request cùng lúc lọt qua existsBy... thì UNIQUE(customer_id, product_id) chặn => 409
-        return ReviewResponse.from(repository.save(review));
+        Review saved = repository.save(review);
+        log.info("Tạo đánh giá id={} cho mẫu giày id={}", saved.getId(), productId);
+        return ReviewResponse.from(saved);
     }
 
     public void delete(Long id) {
         repository.delete(repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đánh giá id = " + id)));
+        log.info("Xóa đánh giá id={}", id);
     }
 }

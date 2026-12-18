@@ -1,5 +1,6 @@
 package com.phcanh.orderservice.dto;
 
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -7,6 +8,6 @@ import jakarta.validation.constraints.Size;
  * null = Admin hủy (PENDING hoặc CONFIRMED). shortcut: customerId thay bằng JWT sau.
  */
 public record CancelOrderRequest(
-        Long customerId,
+        @Positive(message = "customerId không hợp lệ") Long customerId,
         @Size(max = 255, message = "Lý do tối đa 255 ký tự") String reason
 ) {}

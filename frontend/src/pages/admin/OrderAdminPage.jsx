@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
-import { Ban, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+import { Ban, ChevronDown, ChevronUp, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { orderService } from "../../services/orderService";
@@ -12,6 +13,7 @@ import { PAYMENT_METHOD } from "../../utils/payment";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Pagination from "../../components/admin/Pagination";
 
 // Admin chỉ chuyển tới bước kế tiếp; hủy đơn dùng nút riêng để trả hàng về kho
 const NEXT = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "COMPLETED" };
@@ -23,19 +25,25 @@ const option = (k) => <NativeSelectOption key={k} value={k}>{ORDER_STATUS[k]}</N
 const statusOptions = Object.keys(ORDER_STATUS).map(option);
 
 export default function OrderAdminPage() {
-  const [orders, setOrders] = useState([]);
-  const [status, setStatus] = useState("");
+  const [data, setData] = useState(null); // PageResponse, đơn mới nhất trước
+  const [filter, setFilter] = useState({ status: "", q: "", from: "", to: "" });
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState(null);
   const [error, setError] = useState(null);
+  const orders = data?.content ?? [];
 
-  const load = () =>
-    orderService.getAll(status ? { status } : undefined)
-      .then((data) => setOrders(data.sort((a, b) => b.id - a.id)))
-      .catch((e) => setError(getApiError(e)));
+  const load = () => {
+    const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
+    return orderService.search({ ...params, page }).then(setData).catch((e) => setError(getApiError(e)));
+  };
 
   useEffect(() => {
     load();
-  }, [status]);
+  }, [filter, page]);
+
+  // Đổi bộ lọc thì về trang đầu
+  const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
   async function changeStatus(order, newStatus) {
     try {
@@ -74,12 +82,24 @@ export default function OrderAdminPage() {
     <>
       <PageHeader title="Đơn hàng" description="Chuyển lần lượt: chờ xác nhận, đã xác nhận, đang giao (kho xuất hàng), hoàn thành. Chỉ hủy được đơn chưa giao." />
 
-      <Field label="Lọc theo trạng thái" className="mb-4 w-fit">
-        <NativeSelect className="w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <NativeSelectOption value="">Tất cả</NativeSelectOption>
-          {statusOptions}
-        </NativeSelect>
-      </Field>
+      <form className="mb-4 flex flex-wrap items-end gap-4" onSubmit={(e) => { e.preventDefault(); applyFilter({ q: q.trim() }); }}>
+        <Field label="Tìm kiếm" className="w-full sm:w-72">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mã đơn, tên hoặc SĐT người nhận" />
+        </Field>
+        <Field label="Trạng thái" className="w-fit">
+          <NativeSelect className="w-48" value={filter.status} onChange={(e) => applyFilter({ status: e.target.value })}>
+            <NativeSelectOption value="">Tất cả</NativeSelectOption>
+            {statusOptions}
+          </NativeSelect>
+        </Field>
+        <Field label="Từ ngày" className="w-fit">
+          <Input type="date" className="w-40" value={filter.from} max={filter.to || undefined} onChange={(e) => applyFilter({ from: e.target.value })} />
+        </Field>
+        <Field label="Đến ngày" className="w-fit">
+          <Input type="date" className="w-40" value={filter.to} min={filter.from || undefined} onChange={(e) => applyFilter({ to: e.target.value })} />
+        </Field>
+        <Button type="submit" variant="outline"><Search />Tìm</Button>
+      </form>
       <ErrorAlert error={error} className="mb-4" />
 
       <Card className="py-0">
@@ -149,11 +169,13 @@ export default function OrderAdminPage() {
             ))}
           </TableBody>
         </Table>
-        {orders.length === 0 && (
+        {data === null && !error && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải đơn hàng…</p>}
+        {data?.content.length === 0 && (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-            {status ? "Không có đơn nào ở trạng thái này. Chọn \"Tất cả\" để xem mọi đơn." : "Chưa có đơn hàng nào. Đơn khách đặt ở trang khách hàng sẽ hiện ở đây."}
+            {Object.values(filter).some(Boolean) ? "Không có đơn nào khớp bộ lọc." : "Chưa có đơn hàng nào. Đơn khách đặt ở trang khách hàng sẽ hiện ở đây."}
           </p>
         )}
+        <Pagination data={data} onChange={setPage} />
       </Card>
     </>
   );

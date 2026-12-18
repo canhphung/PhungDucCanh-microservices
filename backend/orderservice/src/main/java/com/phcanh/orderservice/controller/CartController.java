@@ -3,9 +3,12 @@ package com.phcanh.orderservice.controller;
 import com.phcanh.orderservice.dto.CartItemRequest;
 import com.phcanh.orderservice.dto.CartResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import com.phcanh.orderservice.service.CartService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/carts/customer/{customerId}")
+@Validated
 public class CartController {
 
     private final CartService service;
@@ -49,7 +53,8 @@ public class CartController {
     @PutMapping("/items/{itemId}")
     public CartResponse updateItem(@PathVariable Long customerId,
                                    @PathVariable Long itemId,
-                                   @RequestParam int quantity) {
+                                   @RequestParam @Min(value = 1, message = "Số lượng phải lớn hơn 0")
+                                   @Max(value = 100, message = "Số lượng tối đa 100") int quantity) {
         return CartResponse.from(service.updateItem(customerId, itemId, quantity));
     }
 

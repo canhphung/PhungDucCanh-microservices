@@ -12,6 +12,8 @@ import com.phcanh.inventoryservice.exception.InsufficientStockException;
 import com.phcanh.inventoryservice.exception.ResourceNotFoundException;
 import com.phcanh.inventoryservice.repository.StockRepository;
 import com.phcanh.inventoryservice.repository.StockReservationRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,8 @@ import java.util.TreeMap;
  */
 @Service
 public class ReservationService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
 
     private final StockReservationRepository reservationRepository;
     private final StockRepository stockRepository;
@@ -80,6 +84,7 @@ public class ReservationService {
         if (!errors.isEmpty()) {
             // Ném lỗi => rollback cả những dòng đã cộng reserved ở trên
             String message = errors.size() == 1 ? errors.values().iterator().next() : "Một số size không đủ hàng";
+            log.info("Không đủ hàng cho {} #{}: variant {}", type, refId, errors.keySet());
             throw new InsufficientStockException(message, errors);
         }
 
@@ -91,7 +96,9 @@ public class ReservationService {
             r.setQuantity(e.getValue());
             return r;
         }).toList();
-        return ReservationResponse.from(type, refId, reservationRepository.saveAll(lines));
+        List<StockReservation> saved = reservationRepository.saveAll(lines);
+        log.info("Giữ hàng {} #{}: {} dòng", type, refId, saved.size());
+        return ReservationResponse.from(type, refId, saved);
     }
 
     @Transactional
@@ -108,6 +115,7 @@ public class ReservationService {
             stockService.record(stock, TransactionType.ORDER_OUT, line.getQuantity(), type, refId, null);
             line.setStatus(ReservationStatus.COMMITTED);
         }
+        log.info("Xuất kho hàng đang giữ {} #{}: {} dòng", type, refId, lines.size());
         return ReservationResponse.from(type, refId, lines);
     }
 
@@ -123,6 +131,7 @@ public class ReservationService {
             stock.setReserved(stock.getReserved() - line.getQuantity());
             line.setStatus(ReservationStatus.RELEASED);
         }
+        log.info("Trả hàng đang giữ về kho {} #{}: {} dòng", type, refId, lines.size());
         return ReservationResponse.from(type, refId, lines);
     }
 

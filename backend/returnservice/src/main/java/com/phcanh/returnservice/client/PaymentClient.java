@@ -1,6 +1,8 @@
 package com.phcanh.returnservice.client;
 
 import com.phcanh.returnservice.exception.BadGatewayException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -13,6 +15,8 @@ import java.util.List;
 /** Gọi Payment Service: hoàn tiền cho yêu cầu trả hàng (source = RETURN). */
 @Component
 public class PaymentClient {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentClient.class);
 
     private record RefundRequest(Long orderId, String source, Long returnRequestId, BigDecimal amount, String reason) {}
 
@@ -35,10 +39,11 @@ public class PaymentClient {
             return refund.id();
         } catch (HttpClientErrorException.Conflict alreadyRefunded) {
             // Lần trước Payment đã hoàn nhưng mình bị timeout, chưa kịp lưu refund_id => tìm lại refund đó
+            log.warn("Refund đã tồn tại, tìm lại refund id: returnRequestId={}, orderId={}", returnRequestId, orderId);
             List<RefundResponse> refunds = restClient.get().uri("/api/refunds?orderId={id}", orderId).retrieve()
                     .body(new ParameterizedTypeReference<List<RefundResponse>>() {});
-            return (refunds != null ? refunds : List.<RefundResponse>of())
-                    .stream().filter(r -> returnRequestId.equals(r.returnRequestId()))
+            if (refunds == null) throw new BadGatewayException("Payment Service trả về dữ liệu rỗng");
+            return refunds.stream().filter(r -> returnRequestId.equals(r.returnRequestId()))
                     .findFirst().map(RefundResponse::id)
                     .orElseThrow(() -> alreadyRefunded);
         }

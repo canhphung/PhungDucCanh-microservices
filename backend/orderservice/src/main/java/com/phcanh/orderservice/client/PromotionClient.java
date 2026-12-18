@@ -1,5 +1,6 @@
 package com.phcanh.orderservice.client;
 
+import com.phcanh.orderservice.exception.BadGatewayException;
 import com.phcanh.orderservice.exception.ServiceUnavailableException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -47,9 +48,13 @@ public class PromotionClient {
 
     /** Ghi lượt dùng cho đơn; số tiền giảm cuối cùng của đơn lấy từ đây. Gọi lại cùng orderId trả kết quả cũ. */
     public Discount redeem(String code, Long customerId, Long orderId, List<Line> items) {
-        return restClient.post().uri("/api/vouchers/redeem")
+        Discount discount = restClient.post().uri("/api/vouchers/redeem")
                 .body(new RedeemRequest(code, customerId, orderId, items))
                 .retrieve().body(Discount.class);
+        if (discount == null || discount.discountAmount() == null) {
+            throw new BadGatewayException("Promotion Service trả về dữ liệu rỗng");
+        }
+        return discount;
     }
 
     /**

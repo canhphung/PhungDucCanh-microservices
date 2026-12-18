@@ -4,8 +4,11 @@ import com.phcanh.customerservice.dto.AddressRequest;
 import com.phcanh.customerservice.dto.AddressResponse;
 import com.phcanh.customerservice.entity.Customer;
 import com.phcanh.customerservice.entity.CustomerAddress;
+import com.phcanh.customerservice.exception.BadRequestException;
 import com.phcanh.customerservice.exception.ResourceNotFoundException;
 import com.phcanh.customerservice.repository.CustomerAddressRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +18,7 @@ import java.util.List;
 @Service
 public class AddressService {
 
+    private static final Logger log = LoggerFactory.getLogger(AddressService.class);
     private static final int MAX_ADDRESSES = 10;
     // Order chụp fullAddress vào orders.shipping_address VARCHAR(255)
     private static final int MAX_FULL_ADDRESS = 255;
@@ -38,7 +42,7 @@ public class AddressService {
         Customer customer = customerService.findEntity(customerId);
         long count = repository.countByCustomerId(customerId);
         if (count >= MAX_ADDRESSES) {
-            throw new IllegalArgumentException("Mỗi tài khoản tối đa " + MAX_ADDRESSES + " địa chỉ");
+            throw new BadRequestException("Mỗi tài khoản tối đa " + MAX_ADDRESSES + " địa chỉ");
         }
         CustomerAddress address = new CustomerAddress();
         address.setCustomer(customer);
@@ -49,7 +53,9 @@ public class AddressService {
             clearDefault(customerId);
         }
         address.setDefault(makeDefault);
-        return toResponse(repository.save(address));
+        CustomerAddress saved = repository.save(address);
+        log.info("Thêm địa chỉ id={} customerId={} default={}", saved.getId(), customerId, makeDefault);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -69,6 +75,7 @@ public class AddressService {
         if (!address.isDefault()) {
             clearDefault(customerId);
             address.setDefault(true);
+            log.info("Đặt địa chỉ mặc định id={} customerId={}", addressId, customerId);
         }
         return toResponse(repository.save(address));
     }
@@ -80,6 +87,7 @@ public class AddressService {
         boolean wasDefault = address.isDefault();
         repository.delete(address);
         repository.flush();
+        log.info("Xóa địa chỉ id={} customerId={} default={}", addressId, customerId, wasDefault);
         if (wasDefault) {
             repository.findByCustomerIdOrderByIsDefaultDescCreatedAtDesc(customerId).stream()
                     .findFirst()
@@ -106,7 +114,7 @@ public class AddressService {
         a.setDistrict(r.district().trim());
         a.setProvince(r.province().trim());
         if (a.getFullAddress().length() > MAX_FULL_ADDRESS) {
-            throw new IllegalArgumentException("Địa chỉ đầy đủ tối đa " + MAX_FULL_ADDRESS + " ký tự");
+            throw new BadRequestException("Địa chỉ đầy đủ tối đa " + MAX_FULL_ADDRESS + " ký tự");
         }
     }
 

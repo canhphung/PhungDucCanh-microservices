@@ -24,7 +24,12 @@ import java.time.LocalDateTime;
  * amount và method chụp từ đơn lúc tạo, client không gửi.
  */
 @Entity
-@Table(name = "payments", indexes = @Index(columnList = "order_id"))
+@Table(name = "payments", indexes = {
+        @Index(columnList = "order_id"),
+        @Index(columnList = "customer_id"),
+        @Index(columnList = "status"),
+        @Index(columnList = "created_at")
+})
 @Check(constraints = "amount > 0 AND refunded_amount >= 0 AND refunded_amount <= amount")
 @Getter
 @Setter

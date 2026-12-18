@@ -3,6 +3,8 @@ package com.phcanh.orderservice.controller;
 import com.phcanh.orderservice.dto.EmailMessage;
 import com.phcanh.orderservice.messaging.EmailProducer;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/demo")
 public class AsyncDemoController {
 
+    private static final Logger log = LoggerFactory.getLogger(AsyncDemoController.class);
+
     private final EmailProducer emailProducer;
 
     public AsyncDemoController(EmailProducer emailProducer) {
@@ -21,14 +25,14 @@ public class AsyncDemoController {
 
     @PostMapping("/order")
     public String createOrder(@Valid @RequestBody EmailMessage request) throws InterruptedException {
-        System.out.println("Bắt đầu đặt hàng");
-        System.out.println("Request Thread: " + Thread.currentThread().getName());
+        log.info("Bắt đầu đặt hàng");
+        log.info("Request Thread: {}", Thread.currentThread().getName());
         Thread.sleep(1000); // mô phỏng xử lý đơn hàng
-        System.out.println("Lưu đơn hàng thành công");
+        log.info("Lưu đơn hàng thành công");
         // emailService.sendEmail(); // comment không được xóa
         // emailProducer.sendMessage("Gửi Email xác nhận đơn hàng"); // bản String, comment không được xóa
         emailProducer.sendMessage(request);
-        System.out.println("Trả Response cho Client");
+        log.info("Trả Response cho Client");
         return "Đặt hàng thành công";
     }
 }

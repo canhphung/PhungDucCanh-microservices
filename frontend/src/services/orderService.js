@@ -6,8 +6,10 @@ export const orderService = {
     return response.data;
   },
 
-  // params: { customerId, status } (không bắt buộc)
-  getAll: async (params) => (await orderApi.get("/orders", { params })).data,
+  // params: { customerId, status, paymentMethod, from, to (yyyy-MM-dd), q, page, size } => { content, page, size, totalElements, totalPages }
+  search: async (params) => (await orderApi.get("/orders", { params })).data,
+  // Trang khách cần mảng. shortcut: chỉ lấy 100 đơn mới nhất, khách nhiều đơn hơn thì chuyển sang search có phân trang
+  getAll: async (params) => (await orderApi.get("/orders", { params: { ...params, size: 100 } })).data.content,
   getById: async (id) => (await orderApi.get(`/orders/${id}`)).data,
   updateStatus: async (id, status) =>
     (await orderApi.patch(`/orders/${id}/status`, null, { params: { status } })).data,

@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -24,7 +25,11 @@ import java.util.List;
 
 /** Bảng customers - tài khoản khách hàng. Không xóa khách (đơn cũ ở Order vẫn tham chiếu id), chỉ khóa. */
 @Entity
-@Table(name = "customers")
+// Index cho lọc trạng thái + sắp xếp mới nhất ở danh sách Admin
+@Table(name = "customers", indexes = {
+        @Index(name = "idx_customers_status", columnList = "status"),
+        @Index(name = "idx_customers_created_at", columnList = "created_at")
+})
 @Getter
 @Setter
 @NoArgsConstructor

@@ -1,5 +1,7 @@
 package com.phcanh.returnservice.client;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -13,6 +15,8 @@ import java.util.List;
  */
 @Component
 public class InventoryClient {
+
+    private static final Logger log = LoggerFactory.getLogger(InventoryClient.class);
 
     public record Line(Long variantId, Integer quantity) {}
 
@@ -43,6 +47,7 @@ public class InventoryClient {
             restClient.post().uri("/api/reservations/RETURN/{id}/release", returnRequestId).retrieve().toBodilessEntity();
         } catch (HttpClientErrorException.NotFound noReservation) {
             // không có gì để trả
+            log.debug("Không có hàng giữ để trả cho RETURN {}", returnRequestId);
         }
     }
 

@@ -3,8 +3,11 @@ package com.phcanh.productservice.service;
 import com.phcanh.productservice.dto.BrandRequest;
 import com.phcanh.productservice.dto.BrandResponse;
 import com.phcanh.productservice.entity.Brand;
+import com.phcanh.productservice.exception.ConflictException;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.BrandRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -15,6 +18,8 @@ import java.util.List;
  */
 @Service
 public class BrandService {
+
+    private static final Logger log = LoggerFactory.getLogger(BrandService.class);
 
     private final BrandRepository repository;
 
@@ -40,20 +45,22 @@ public class BrandService {
     public BrandResponse create(BrandRequest data) {
         String name = data.name().trim();
         if (repository.existsByName(name)) {
-            throw new IllegalArgumentException("Tên thương hiệu đã tồn tại");
+            throw new ConflictException("Tên thương hiệu đã tồn tại");
         }
         Brand brand = new Brand();
         brand.setName(name);
         brand.setDescription(data.description());
-        return BrandResponse.from(repository.save(brand));
+        BrandResponse saved = BrandResponse.from(repository.save(brand));
+        log.info("Tạo thương hiệu id={}", saved.id());
+        return saved;
     }
 
     public BrandResponse update(Long id, BrandRequest data) {
         Brand brand = findEntity(id);
         String name = data.name().trim();
-        // Đổi sang tên khác mà tên đó đã có => báo lỗi
-        if (!brand.getName().equals(name) && repository.existsByName(name)) {
-            throw new IllegalArgumentException("Tên thương hiệu đã tồn tại");
+        // Đổi sang tên khác mà tên đó đã có => báo lỗi (so không phân biệt hoa thường như collation của MariaDB)
+        if (!brand.getName().equalsIgnoreCase(name) && repository.existsByName(name)) {
+            throw new ConflictException("Tên thương hiệu đã tồn tại");
         }
         brand.setName(name);
         brand.setDescription(data.description());
@@ -63,5 +70,6 @@ public class BrandService {
     // Còn mẫu giày tham chiếu => DB báo lỗi, GlobalExceptionHandler trả 409
     public void delete(Long id) {
         repository.delete(findEntity(id));
+        log.info("Xóa thương hiệu id={}", id);
     }
 }

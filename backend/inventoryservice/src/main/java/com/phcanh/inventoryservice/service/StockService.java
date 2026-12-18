@@ -3,6 +3,7 @@ package com.phcanh.inventoryservice.service;
 import com.phcanh.inventoryservice.client.ProductClient;
 import com.phcanh.inventoryservice.dto.AvailabilityResponse;
 import com.phcanh.inventoryservice.dto.MigrationResponse;
+import com.phcanh.inventoryservice.dto.PageResponse;
 import com.phcanh.inventoryservice.dto.ProductVariantInfo;
 import com.phcanh.inventoryservice.dto.StockExportRequest;
 import com.phcanh.inventoryservice.dto.StockImportRequest;
@@ -14,14 +15,20 @@ import com.phcanh.inventoryservice.entity.Stock;
 import com.phcanh.inventoryservice.entity.StockLevel;
 import com.phcanh.inventoryservice.entity.StockTransaction;
 import com.phcanh.inventoryservice.entity.TransactionType;
+import com.phcanh.inventoryservice.exception.BadRequestException;
 import com.phcanh.inventoryservice.exception.ConflictException;
 import com.phcanh.inventoryservice.exception.ResourceNotFoundException;
 import com.phcanh.inventoryservice.repository.StockRepository;
 import com.phcanh.inventoryservice.repository.StockTransactionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +38,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class StockService {
+
+    private static final Logger log = LoggerFactory.getLogger(StockService.class);
 
     static final int MAX_BATCH = 100;
 
@@ -45,13 +54,13 @@ public class StockService {
         this.productClient = productClient;
     }
 
-    /** GET /api/stocks?productId=&lowStock=true. lowStock: còn bán được <= ngưỡng cảnh báo (gồm cả hết hàng). */
-    public List<StockResponse> search(Long productId, boolean lowStock) {
-        return stockRepository.findAll(Sort.by("productId", "variantId")).stream()
-                .filter(s -> productId == null || s.getProductId().equals(productId))
-                .filter(s -> !lowStock || s.getAvailable() <= s.getLowStockThreshold())
-                .map(StockResponse::from)
-                .toList();
+    /**
+     * GET /api/stocks?productId=&lowStock=true&q=. lowStock: còn bán được <= ngưỡng cảnh báo (gồm cả hết hàng).
+     * q: tìm theo sku hoặc tên sản phẩm, không phân biệt hoa thường. Lọc ở DB.
+     */
+    public List<StockResponse> search(Long productId, boolean lowStock, String q) {
+        String pattern = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
+        return stockRepository.search(productId, lowStock, pattern).stream().map(StockResponse::from).toList();
     }
 
     public StockResponse getById(Long variantId) {
@@ -63,7 +72,7 @@ public class StockService {
     public List<AvailabilityResponse> availability(List<Long> variantIds) {
         List<Long> ids = variantIds.stream().distinct().toList();
         if (ids.size() > MAX_BATCH) {
-            throw new IllegalArgumentException("Tối đa " + MAX_BATCH + " biến thể mỗi lần");
+            throw new BadRequestException("Tối đa " + MAX_BATCH + " biến thể mỗi lần");
         }
         Map<Long, Stock> found = stockRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(Stock::getVariantId, Function.identity()));
@@ -83,12 +92,12 @@ public class StockService {
     public List<StockResponse> importStock(StockImportRequest request) {
         TransactionType type;
         if (request.referenceType() == null) {
-            if (request.referenceId() != null) throw new IllegalArgumentException("Thiếu referenceType");
+            if (request.referenceId() != null) throw new BadRequestException("Thiếu referenceType");
             type = TransactionType.IMPORT;
         } else if (request.referenceType() == ReferenceType.ORDER) {
-            throw new IllegalArgumentException("Chỉ nhập hàng hoàn cho yêu cầu đổi/trả");
+            throw new BadRequestException("Chỉ nhập hàng hoàn cho yêu cầu đổi/trả");
         } else {
-            if (request.referenceId() == null) throw new IllegalArgumentException("Thiếu referenceId");
+            if (request.referenceId() == null) throw new BadRequestException("Thiếu referenceId");
             type = TransactionType.RETURN_IN;
         }
 
@@ -100,12 +109,15 @@ public class StockService {
             Long variantId = e.getKey();
             if (type == TransactionType.RETURN_IN && transactionRepository.existsByTypeAndReferenceTypeAndReferenceIdAndVariantId(
                     type, request.referenceType(), request.referenceId(), variantId)) {
+                log.info("Bỏ qua nhập hàng hoàn trùng: variant {} return #{}", variantId, request.referenceId());
                 result.add(getById(variantId));
                 continue;
             }
             Stock stock = lock(variantId);
             stock.setOnHand(stock.getOnHand() + e.getValue());
             record(stock, type, e.getValue(), request.referenceType(), request.referenceId(), request.note());
+            log.info("Nhập kho {}: variant {} +{} => on_hand {} (ref {} #{})", type, variantId, e.getValue(),
+                    stock.getOnHand(), request.referenceType(), request.referenceId());
             result.add(StockResponse.from(stock));
         }
         return result;
@@ -120,19 +132,31 @@ public class StockService {
         }
         stock.setOnHand(stock.getOnHand() - request.quantity());
         record(stock, TransactionType.EXPORT, request.quantity(), null, null, request.note().trim());
+        log.info("Xuất kho thủ công: variant {} -{} => on_hand {}", stock.getVariantId(), request.quantity(), stock.getOnHand());
         return StockResponse.from(stock);
     }
 
     @Transactional
     public StockResponse updateThreshold(Long variantId, int value) {
-        if (value < 0) throw new IllegalArgumentException("Ngưỡng cảnh báo phải >= 0");
+        if (value < 0) throw new BadRequestException("Ngưỡng cảnh báo phải >= 0");
         Stock stock = lock(variantId);
         stock.setLowStockThreshold(value);
+        log.info("Đổi ngưỡng cảnh báo variant {} = {}", variantId, value);
         return StockResponse.from(stock);
     }
 
-    public List<TransactionResponse> transactions(Long variantId, TransactionType type) {
-        return transactionRepository.search(variantId, type).stream().map(TransactionResponse::from).toList();
+    /** Lịch sử nhập/xuất, mới nhất trước. from/to theo ngày createdAt (gồm cả ngày to). */
+    public PageResponse<TransactionResponse> transactions(Long variantId, TransactionType type,
+                                                          LocalDate from, LocalDate to, int page, int size) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("Ngày bắt đầu phải trước ngày kết thúc");
+        }
+        LocalDateTime start = from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
+        LocalDateTime end = to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(9999, 1, 1, 0, 0);
+        PageRequest pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        return PageResponse.of(transactionRepository.search(variantId, type, start, end, pageable)
+                .map(TransactionResponse::from));
     }
 
     /**
@@ -143,6 +167,7 @@ public class StockService {
     public MigrationResponse migrateFromProduct() {
         int created = 0, skipped = 0, total = 0;
         for (ProductVariantInfo.Product product : productClient.getProducts()) {
+            if (product.variants() == null) continue;
             for (ProductVariantInfo v : product.variants()) {
                 if (stockRepository.existsById(v.id())) {
                     skipped++;
@@ -157,6 +182,7 @@ public class StockService {
                 total += quantity;
             }
         }
+        log.info("Chuyển tồn kho từ Product: tạo {}, bỏ qua {}, tổng {} đôi", created, skipped, total);
         return new MigrationResponse(created, skipped, total);
     }
 
@@ -170,8 +196,14 @@ public class StockService {
         });
         if (missing.isEmpty()) return;
         // Product trả 404 nếu có id không tồn tại => GlobalExceptionHandler chuyển tiếp, không ghi gì
-        for (ProductVariantInfo v : productClient.getVariants(missing)) {
+        List<ProductVariantInfo> variants = productClient.getVariants(missing);
+        for (ProductVariantInfo v : variants) {
             stockRepository.saveAndFlush(newStock(v));
+        }
+        // Phòng Product trả thiếu biến thể mà không báo 404
+        variants.forEach(v -> missing.remove(v.id()));
+        if (!missing.isEmpty()) {
+            throw new ResourceNotFoundException("Không tìm thấy biến thể id = " + missing.get(0));
         }
     }
 

@@ -5,14 +5,20 @@ import com.phcanh.customerservice.dto.AddressResponse;
 import com.phcanh.customerservice.dto.CustomerResponse;
 import com.phcanh.customerservice.dto.CustomerUpdateRequest;
 import com.phcanh.customerservice.dto.LoginRequest;
+import com.phcanh.customerservice.dto.PageResponse;
 import com.phcanh.customerservice.dto.RegisterRequest;
 import com.phcanh.customerservice.dto.ShippingInfoResponse;
 import com.phcanh.customerservice.entity.CustomerStatus;
 import com.phcanh.customerservice.service.AddressService;
 import com.phcanh.customerservice.service.CustomerService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -29,7 +35,7 @@ import java.util.List;
 /**
  *   POST   /api/customers/register                          => đăng ký
  *   POST   /api/customers/login                             => đăng nhập (JWT làm buổi sau)
- *   GET    /api/customers?keyword=&status=                  => Admin: danh sách, tìm kiếm
+ *   GET    /api/customers?keyword=&status=&page=&size=      => Admin: danh sách, tìm kiếm (phân trang)
  *   GET    /api/customers/{id}                              => chi tiết
  *   PUT    /api/customers/{id}                              => cập nhật thông tin, size chân
  *   PATCH  /api/customers/{id}/status?status=               => Admin: khóa / mở khóa
@@ -42,8 +48,11 @@ import java.util.List;
  * {id} tạm lấy từ URL; khi làm JWT sẽ lấy từ token để khách không xem được dữ liệu người khác.
  */
 @RestController
+@Validated
 @RequestMapping("/api/customers")
 public class CustomerController {
+
+    private static final String ID_MSG = "Id phải là số dương";
 
     private final CustomerService service;
     private final AddressService addressService;
@@ -64,57 +73,66 @@ public class CustomerController {
     }
 
     @GetMapping
-    public List<CustomerResponse> search(@RequestParam(required = false) String keyword,
-                                         @RequestParam(required = false) CustomerStatus status) {
-        return service.search(keyword, status);
+    public PageResponse<CustomerResponse> search(
+            @RequestParam(required = false) @Size(max = 100, message = "Từ khóa tối đa 100 ký tự") String keyword,
+            @RequestParam(required = false) CustomerStatus status,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Trang phải >= 0") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "Số dòng mỗi trang từ 1 đến 100")
+            @Max(value = 100, message = "Số dòng mỗi trang từ 1 đến 100") int size) {
+        return service.search(keyword, status, page, size);
     }
 
     @GetMapping("/{id}")
-    public CustomerResponse getById(@PathVariable Long id) {
+    public CustomerResponse getById(@PathVariable @Positive(message = ID_MSG) Long id) {
         return service.getById(id);
     }
 
     @PutMapping("/{id}")
-    public CustomerResponse update(@PathVariable Long id, @Valid @RequestBody CustomerUpdateRequest request) {
+    public CustomerResponse update(@PathVariable @Positive(message = ID_MSG) Long id,
+                                   @Valid @RequestBody CustomerUpdateRequest request) {
         return service.update(id, request);
     }
 
     @PatchMapping("/{id}/status")
-    public CustomerResponse updateStatus(@PathVariable Long id, @RequestParam CustomerStatus status) {
+    public CustomerResponse updateStatus(@PathVariable @Positive(message = ID_MSG) Long id,
+                                         @RequestParam CustomerStatus status) {
         return service.updateStatus(id, status);
     }
 
     @GetMapping("/{id}/addresses")
-    public List<AddressResponse> getAddresses(@PathVariable Long id) {
+    public List<AddressResponse> getAddresses(@PathVariable @Positive(message = ID_MSG) Long id) {
         return addressService.getAll(id);
     }
 
     @PostMapping("/{id}/addresses")
-    public ResponseEntity<AddressResponse> createAddress(@PathVariable Long id,
+    public ResponseEntity<AddressResponse> createAddress(@PathVariable @Positive(message = ID_MSG) Long id,
                                                          @Valid @RequestBody AddressRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(addressService.create(id, request));
     }
 
     @PutMapping("/{id}/addresses/{addressId}")
-    public AddressResponse updateAddress(@PathVariable Long id, @PathVariable Long addressId,
+    public AddressResponse updateAddress(@PathVariable @Positive(message = ID_MSG) Long id,
+                                         @PathVariable @Positive(message = ID_MSG) Long addressId,
                                          @Valid @RequestBody AddressRequest request) {
         return addressService.update(id, addressId, request);
     }
 
     @PatchMapping("/{id}/addresses/{addressId}/default")
-    public AddressResponse setDefaultAddress(@PathVariable Long id, @PathVariable Long addressId) {
+    public AddressResponse setDefaultAddress(@PathVariable @Positive(message = ID_MSG) Long id,
+                                             @PathVariable @Positive(message = ID_MSG) Long addressId) {
         return addressService.setDefault(id, addressId);
     }
 
     @DeleteMapping("/{id}/addresses/{addressId}")
-    public ResponseEntity<Void> deleteAddress(@PathVariable Long id, @PathVariable Long addressId) {
+    public ResponseEntity<Void> deleteAddress(@PathVariable @Positive(message = ID_MSG) Long id,
+                                              @PathVariable @Positive(message = ID_MSG) Long addressId) {
         addressService.delete(id, addressId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/shipping-info")
-    public ShippingInfoResponse getShippingInfo(@PathVariable Long id,
-                                                @RequestParam(required = false) Long addressId) {
+    public ShippingInfoResponse getShippingInfo(@PathVariable @Positive(message = ID_MSG) Long id,
+                                                @RequestParam(required = false) @Positive(message = ID_MSG) Long addressId) {
         return service.getShippingInfo(id, addressId);
     }
 }

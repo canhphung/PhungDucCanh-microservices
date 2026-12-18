@@ -1,6 +1,7 @@
 package com.phcanh.promotionservice.dto;
 
 import com.phcanh.promotionservice.entity.DiscountType;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -20,11 +21,14 @@ public record VoucherRequest(
         String name,
         @Size(max = 255, message = "Mô tả tối đa 255 ký tự") String description,
         @NotNull(message = "Chọn kiểu giảm") DiscountType discountType,
-        @NotNull(message = "Nhập mức giảm") @Positive(message = "Mức giảm phải lớn hơn 0") BigDecimal discountValue,
-        @Positive(message = "Giảm tối đa phải lớn hơn 0") BigDecimal maxDiscountAmount,
-        @PositiveOrZero(message = "Đơn tối thiểu phải >= 0") BigDecimal minOrderAmount,
-        Long brandId,
-        Long categoryId,
+        @NotNull(message = "Nhập mức giảm") @Positive(message = "Mức giảm phải lớn hơn 0")
+        @Digits(integer = 10, fraction = 2, message = "Mức giảm tối đa 10 chữ số phần nguyên, 2 chữ số thập phân") BigDecimal discountValue,
+        @Positive(message = "Giảm tối đa phải lớn hơn 0")
+        @Digits(integer = 10, fraction = 2, message = "Giảm tối đa tối đa 10 chữ số phần nguyên, 2 chữ số thập phân") BigDecimal maxDiscountAmount,
+        @PositiveOrZero(message = "Đơn tối thiểu phải >= 0")
+        @Digits(integer = 10, fraction = 2, message = "Đơn tối thiểu tối đa 10 chữ số phần nguyên, 2 chữ số thập phân") BigDecimal minOrderAmount,
+        @Positive(message = "brandId phải lớn hơn 0") Long brandId,
+        @Positive(message = "categoryId phải lớn hơn 0") Long categoryId,
         @NotNull(message = "Chọn thời gian bắt đầu") LocalDateTime startAt,
         @NotNull(message = "Chọn thời gian kết thúc") LocalDateTime endAt,
         @Positive(message = "Tổng lượt phải lớn hơn 0") Integer usageLimit,

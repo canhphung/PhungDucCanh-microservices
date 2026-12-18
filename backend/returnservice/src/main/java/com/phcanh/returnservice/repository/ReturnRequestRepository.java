@@ -3,6 +3,8 @@ package com.phcanh.returnservice.repository;
 import com.phcanh.returnservice.entity.ReturnRequest;
 import com.phcanh.returnservice.entity.ReturnStatus;
 import com.phcanh.returnservice.entity.ReturnType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -22,16 +24,18 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
     @Query(value = "select cast(pg_advisory_xact_lock(:orderId) as text)", nativeQuery = true)
     String lockOrder(@Param("orderId") long orderId);
 
+    // Không fetch join items (sẽ phân trang trong RAM); items nạp theo lô nhờ @BatchSize ở ReturnRequest
     @Query("""
-            select distinct r from ReturnRequest r left join fetch r.items
+            select r from ReturnRequest r
             where (:customerId is null or r.customerId = :customerId)
               and (:orderId is null or r.orderId = :orderId)
               and (:status is null or r.status = :status)
               and (:type is null or r.type = :type)
-            order by r.createdAt desc, r.id desc
+              and r.createdAt >= :from and r.createdAt < :to
             """)
-    List<ReturnRequest> search(@Param("customerId") Long customerId, @Param("orderId") Long orderId,
-                               @Param("status") ReturnStatus status, @Param("type") ReturnType type);
+    Page<ReturnRequest> search(@Param("customerId") Long customerId, @Param("orderId") Long orderId,
+                               @Param("status") ReturnStatus status, @Param("type") ReturnType type,
+                               @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable pageable);
 
     // [orderItemId, tổng quantity] trong các yêu cầu còn hiệu lực (chưa REJECTED/CANCELLED) của đơn
     @Query("""

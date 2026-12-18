@@ -8,9 +8,13 @@ import com.phcanh.promotionservice.entity.DiscountType;
 import com.phcanh.promotionservice.entity.UsageStatus;
 import com.phcanh.promotionservice.entity.Voucher;
 import com.phcanh.promotionservice.entity.VoucherStatus;
+import com.phcanh.promotionservice.exception.BadRequestException;
+import com.phcanh.promotionservice.exception.ConflictException;
 import com.phcanh.promotionservice.exception.ResourceNotFoundException;
 import com.phcanh.promotionservice.repository.VoucherRepository;
 import com.phcanh.promotionservice.repository.VoucherUsageRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +28,7 @@ import java.util.Objects;
 @Service
 public class VoucherService {
 
+    private static final Logger log = LoggerFactory.getLogger(VoucherService.class);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final VoucherRepository repository;
@@ -57,11 +62,13 @@ public class VoucherService {
     @Transactional
     public VoucherResponse create(VoucherRequest data) {
         String code = normalize(data.code());
-        if (repository.existsByCode(code)) throw new IllegalStateException("Mã giảm giá đã tồn tại");
+        if (repository.existsByCode(code)) throw new ConflictException("Mã giảm giá đã tồn tại");
         Voucher v = new Voucher();
         v.setCode(code);
         copy(v, data);
-        return VoucherResponse.from(repository.save(v), LocalDateTime.now());
+        Voucher saved = repository.save(v);
+        log.info("Tạo mã giảm giá id={}", saved.getId());
+        return VoucherResponse.from(saved, LocalDateTime.now());
     }
 
     /** Mã đã có lượt dùng thì chỉ sửa được tên, mô tả, đơn tối thiểu, thời hạn và số lượt. */
@@ -76,17 +83,18 @@ public class VoucherService {
                     || !Objects.equals(v.getBrandId(), data.brandId())
                     || !Objects.equals(v.getCategoryId(), data.categoryId());
             if (changesTerms) {
-                throw new IllegalArgumentException("Mã đã được sử dụng, chỉ được sửa tên, thời hạn và số lượt");
+                throw new ConflictException("Mã đã được sử dụng, chỉ được sửa tên, thời hạn và số lượt");
             }
         }
         if (!v.getCode().equals(code) && repository.existsByCode(code)) {
-            throw new IllegalStateException("Mã giảm giá đã tồn tại");
+            throw new ConflictException("Mã giảm giá đã tồn tại");
         }
         if (data.usageLimit() != null && data.usageLimit() < v.getUsedCount()) {
-            throw new IllegalArgumentException("Tổng lượt không được nhỏ hơn số lượt đã dùng (" + v.getUsedCount() + ")");
+            throw new BadRequestException("Tổng lượt không được nhỏ hơn số lượt đã dùng (" + v.getUsedCount() + ")");
         }
         v.setCode(code);
         copy(v, data);
+        log.info("Sửa mã giảm giá id={}", id);
         return VoucherResponse.from(v, LocalDateTime.now());
     }
 
@@ -95,9 +103,10 @@ public class VoucherService {
         Voucher v = repository.lockById(id).orElseThrow(() -> notFound(id));
         LocalDateTime now = LocalDateTime.now();
         if (status == VoucherStatus.ACTIVE && v.getStatus() == VoucherStatus.INACTIVE && now.isAfter(v.getEndAt())) {
-            throw new IllegalArgumentException("Mã đã hết hạn, hãy gia hạn trước khi bật lại");
+            throw new BadRequestException("Mã đã hết hạn, hãy gia hạn trước khi bật lại");
         }
         v.setStatus(status);
+        log.info("Đổi trạng thái mã giảm giá id={} status={}", id, status);
         return VoucherResponse.from(v, now);
     }
 
@@ -105,9 +114,10 @@ public class VoucherService {
     public void delete(Long id) {
         Voucher v = repository.lockById(id).orElseThrow(() -> notFound(id));
         if (v.getUsedCount() > 0 || usageRepository.existsByVoucherId(id)) {
-            throw new IllegalStateException("Mã đã được sử dụng, không thể xóa, hãy ngừng áp dụng");
+            throw new ConflictException("Mã đã được sử dụng, không thể xóa, hãy ngừng áp dụng");
         }
         repository.delete(v);
+        log.info("Xóa mã giảm giá id={}", id);
     }
 
     public List<VoucherUsageResponse> usages(Long id) {
@@ -117,6 +127,9 @@ public class VoucherService {
 
     /** Lọc theo ngày dùng mã: from <= used_at < to + 1 ngày. */
     public List<VoucherStatsResponse> stats(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("Ngày bắt đầu phải trước ngày kết thúc");
+        }
         return repository.stats(from != null ? from.atStartOfDay() : null,
                 to != null ? to.plusDays(1).atStartOfDay() : null);
     }
@@ -137,10 +150,10 @@ public class VoucherService {
 
     private static void copy(Voucher v, VoucherRequest data) {
         if (!data.endAt().isAfter(data.startAt())) {
-            throw new IllegalArgumentException("Thời gian kết thúc phải sau thời gian bắt đầu");
+            throw new BadRequestException("Thời gian kết thúc phải sau thời gian bắt đầu");
         }
         if (data.discountType() == DiscountType.PERCENT && data.discountValue().compareTo(HUNDRED) > 0) {
-            throw new IllegalArgumentException("Phần trăm giảm phải từ 1 đến 100");
+            throw new BadRequestException("Phần trăm giảm phải từ 1 đến 100");
         }
         v.setName(data.name().trim());
         v.setDescription(data.description() != null && !data.description().isBlank() ? data.description().trim() : null);

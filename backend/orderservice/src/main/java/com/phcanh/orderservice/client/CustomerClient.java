@@ -1,6 +1,7 @@
 package com.phcanh.orderservice.client;
 
 import com.phcanh.orderservice.dto.ShippingInfoResponse;
+import com.phcanh.orderservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,11 +23,13 @@ public class CustomerClient {
 
     // addressId null = địa chỉ mặc định của khách
     public ShippingInfoResponse getShippingInfo(Long customerId, Long addressId) {
-        return restClient.get()
+        ShippingInfoResponse info = restClient.get()
                 .uri(b -> b.path("/api/customers/{id}/shipping-info")
                         .queryParamIfPresent("addressId", Optional.ofNullable(addressId))
                         .build(customerId))
                 .retrieve()
                 .body(ShippingInfoResponse.class);
+        if (info == null) throw new BadGatewayException("Customer Service trả về dữ liệu rỗng");
+        return info;
     }
 }

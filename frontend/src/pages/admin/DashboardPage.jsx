@@ -31,7 +31,7 @@ function Stat({ label, value, note }) {
 // "sv-SE" cho ra yyyy-MM-dd theo giờ máy, đúng định dạng from/to của /orders/stats
 const isoDay = (d) => d.toLocaleDateString("sv-SE");
 const DAYS = 30;
-const shortPrice = (v) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr` : formatPrice(v));
+const shortPrice =(v) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr` : formatPrice(v));
 
 /** Doanh thu từng ngày trong 30 ngày, cột CSS; ngày không có đơn vẫn hiện cột 0. */
 function RevenueChart({ byDay, end }) {
@@ -64,7 +64,9 @@ function RevenueChart({ byDay, end }) {
 /** Việc cần xử lý hôm nay: xác nhận đơn mới và bổ sung các size sắp hết. */
 export default function DashboardPage() {
   const [products, setProducts] = useState(null);
-  const [orders, setOrders] = useState(null);
+  const [orders, setOrders] = useState(null); // PageResponse đơn PENDING
+  // Đôi đã bán từ trước tới nay (đơn đã giao, kể cả đơn sau đó trả hàng) để cùng phạm vi với approvedQuantity
+  const [pairsSold, setPairsSold] = useState(null);
   const [lowStockRows, setLowStockRows] = useState(null);
   const [stockError, setStockError] = useState(null);
   const [productError, setProductError] = useState(null);
@@ -75,14 +77,15 @@ export default function DashboardPage() {
   const [returnStats, setReturnStats] = useState(null);
   const [end] = useState(() => Date.now()); // mốc "hôm nay" cố định cho cả lần gọi stats và trục ngày của biểu đồ
 
-  const loadOrders = () => orderService.getAll().then(setOrders).catch((e) => setOrderError(getApiError(e)));
+  // Đơn chờ xác nhận: 1 trang tối đa 100 đơn, tổng số lấy từ totalElements
+  const loadOrders = () => orderService.search({ status: "PENDING", size: 100 }).then(setOrders).catch((e) => setOrderError(getApiError(e)));
 
   useEffect(() => {
     productService.getAll().then(setProducts).catch((e) => setProductError(getApiError(e)));
     inventoryService.getAll({ lowStock: true }).then(setLowStockRows).catch((e) => setStockError(getApiError(e)));
     loadOrders();
     orderService.stats({ from: isoDay(new Date(end - (DAYS - 1) * 864e5)), to: isoDay(new Date(end)) })
-      .then(setStats).catch((e) => setStatsError(getApiError(e)));
+      .then((s) => { setStats(s); setPairsSold(s.pairsSold); }).catch((e) => setStatsError(getApiError(e)));
     returnService.stats().then(setReturnStats).catch(() => setReturnStats("error"));
   }, [end]);
 
@@ -96,15 +99,12 @@ export default function DashboardPage() {
     }
   }
 
-  const pending = orders?.filter((o) => o.status === "PENDING").sort((a, b) => a.id - b.id) ?? [];
+  const pending = orders?.content.toSorted((a, b) => a.id - b.id) ?? [];
   // Size chạm ngưỡng cảnh báo của Inventory, chỉ tính biến thể và mẫu giày đang bán
   const selling = new Set((products ?? []).filter((p) => p.active).flatMap((p) => p.variants.filter((v) => v.active).map((v) => v.id)));
   const lowStock = products && lowStockRows
     ? lowStockRows.filter((s) => selling.has(s.variantId)).sort((a, b) => a.available - b.available)
     : [];
-  // Đôi đã bán từ trước tới nay (đơn đã giao, kể cả đơn sau đó trả hàng) để cùng phạm vi với approvedQuantity
-  const pairsSold = (orders ?? []).filter((o) => o.status === "COMPLETED" || o.status === "RETURNED")
-    .reduce((sum, o) => sum + o.items.reduce((n, i) => n + i.quantity, 0), 0);
   const returnReady = returnStats && returnStats !== "error";
   const returnOpen = returnReady ? (returnStats.countByStatus.PENDING ?? 0) + (returnStats.countByStatus.RECEIVED ?? 0) : 0;
   const show = (value, list) => (list === null ? "…" : value);
@@ -127,7 +127,7 @@ export default function DashboardPage() {
         />
         <Stat
           label="Tỷ lệ đổi trả"
-          value={returnStats === "error" ? "—" : show(pairsSold ? `${((returnStats?.approvedQuantity / pairsSold) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%", orders && returnStats)}
+          value={returnStats === "error" ? "—" : show(pairsSold ? `${((returnStats?.approvedQuantity / pairsSold) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%", pairsSold === null ? null : returnStats)}
           note={returnReady ? `${returnStats.approvedQuantity} đôi đã duyệt đổi/trả trên ${pairsSold} đôi đã bán` : returnStats === "error" ? "Không tải được thống kê đổi/trả" : "…"}
         />
         <Card>
@@ -168,7 +168,7 @@ export default function DashboardPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <Card className="gap-0 py-0">
           <CardHeader className="border-b py-4">
-            <CardTitle className="text-lg font-semibold">Đơn chờ xác nhận{count(orders, pending.length)}</CardTitle>
+            <CardTitle className="text-lg font-semibold">Đơn chờ xác nhận{count(orders, orders?.totalElements)}</CardTitle>
             <CardAction><Button asChild variant="link" className="h-auto p-0"><Link to="/admin/orders">Tất cả đơn hàng</Link></Button></CardAction>
           </CardHeader>
           <ErrorAlert error={orderError ?? confirmError} className="m-4 w-auto" />

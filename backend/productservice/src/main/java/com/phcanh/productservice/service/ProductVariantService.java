@@ -4,8 +4,12 @@ import com.phcanh.productservice.dto.VariantRequest;
 import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductVariant;
+import com.phcanh.productservice.exception.BadRequestException;
+import com.phcanh.productservice.exception.ConflictException;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.ProductVariantRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -14,6 +18,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class ProductVariantService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductVariantService.class);
 
     private final ProductVariantRepository repository;
     private final ProductService productService;
@@ -34,7 +40,7 @@ public class ProductVariantService {
     public List<VariantResponse> getByIds(List<Long> ids) {
         List<Long> unique = ids.stream().distinct().toList();
         if (unique.size() > 100) {
-            throw new IllegalArgumentException("Tối đa 100 biến thể mỗi lần");
+            throw new BadRequestException("Tối đa 100 biến thể mỗi lần");
         }
         Map<Long, ProductVariant> found = repository.findAllById(unique).stream()
                 .collect(Collectors.toMap(ProductVariant::getId, v -> v));
@@ -63,17 +69,19 @@ public class ProductVariantService {
 
         String sku = data.sku().trim().toUpperCase();
         if (repository.existsBySku(sku)) {
-            throw new IllegalArgumentException("SKU đã tồn tại");
+            throw new ConflictException("SKU đã tồn tại");
         }
         if (repository.existsByProductIdAndSizeAndColor(productId, data.size().trim(), data.color().trim())) {
-            throw new IllegalArgumentException(
+            throw new ConflictException(
                     "Mẫu giày đã có size " + data.size() + " màu " + data.color());
         }
 
         ProductVariant variant = new ProductVariant();
         copyFields(variant, data);
         variant.setProduct(product);
-        return VariantResponse.from(repository.save(variant));
+        ProductVariant saved = repository.save(variant);
+        log.info("Tạo biến thể id={} cho mẫu giày id={}", saved.getId(), productId);
+        return VariantResponse.from(saved);
     }
 
     public VariantResponse update(Long productId, Long variantId, VariantRequest data) {
@@ -81,20 +89,23 @@ public class ProductVariantService {
 
         String sku = data.sku().trim().toUpperCase();
         if (!variant.getSku().equals(sku) && repository.existsBySku(sku)) {
-            throw new IllegalArgumentException("SKU đã tồn tại");
+            throw new ConflictException("SKU đã tồn tại");
         }
         String size = data.size().trim(), color = data.color().trim();
         boolean changedSizeOrColor = !variant.getSize().equals(size) || !variant.getColor().equals(color);
         if (changedSizeOrColor && repository.existsByProductIdAndSizeAndColor(productId, size, color)) {
-            throw new IllegalArgumentException("Mẫu giày đã có size " + size + " màu " + color);
+            throw new ConflictException("Mẫu giày đã có size " + size + " màu " + color);
         }
 
         copyFields(variant, data);
-        return VariantResponse.from(repository.save(variant));
+        ProductVariant saved = repository.save(variant);
+        log.info("Cập nhật biến thể id={} của mẫu giày id={}", variantId, productId);
+        return VariantResponse.from(saved);
     }
 
     public void delete(Long productId, Long variantId) {
         repository.delete(getOfProduct(productId, variantId));
+        log.info("Xóa biến thể id={} của mẫu giày id={}", variantId, productId);
     }
 
     // ================== Hàm phụ ==================

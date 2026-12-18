@@ -6,6 +6,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -20,7 +21,7 @@ import java.math.BigDecimal;
 
 /** Bảng return_items - dòng hàng gửi trả. Tên, size, màu, đơn giá chụp từ đơn hàng. */
 @Entity
-@Table(name = "return_items")
+@Table(name = "return_items", indexes = @Index(columnList = "return_request_id"))
 @Check(constraints = "quantity > 0")
 @Getter
 @Setter

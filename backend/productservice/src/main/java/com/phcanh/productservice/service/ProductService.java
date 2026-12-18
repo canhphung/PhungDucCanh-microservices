@@ -6,11 +6,14 @@ import com.phcanh.productservice.dto.ProductResponse;
 import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductImage;
+import com.phcanh.productservice.exception.BadRequestException;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.ProductImageRepository;
 import com.phcanh.productservice.repository.ProductRepository;
 import com.phcanh.productservice.repository.ReviewRepository;
 import org.springframework.data.domain.Sort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
 
     private final ProductRepository repository;
     private final ProductImageRepository imageRepository;
@@ -45,9 +50,12 @@ public class ProductService {
      * Các điều kiện kết hợp với nhau (AND). sort: price_asc | price_desc | newest, mặc định theo id.
      */
     public List<ProductResponse> search(String keyword, Long categoryId, Long brandId, String size, String color,
-                                        BigDecimal minPrice, BigDecimal maxPrice, String sort) {
+                                        BigDecimal minPrice, BigDecimal maxPrice, Boolean active, String sort) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BadRequestException("Giá thấp nhất phải nhỏ hơn hoặc bằng giá cao nhất");
+        }
         List<Product> products = repository.search(blankToNull(keyword), categoryId, brandId,
-                blankToNull(size), blankToNull(color), minPrice, maxPrice, toSort(sort));
+                blankToNull(size), blankToNull(color), minPrice, maxPrice, active, toSort(sort));
         if (products.isEmpty()) return List.of(); // tránh câu "in ()" rỗng
         Map<Long, ReviewRepository.RatingStat> stats = reviewRepository
                 .statsByProductIds(products.stream().map(Product::getId).toList()).stream()
@@ -65,7 +73,7 @@ public class ProductService {
             case "price_asc" -> Sort.by("price").ascending().and(Sort.by("id"));
             case "price_desc" -> Sort.by("price").descending().and(Sort.by("id"));
             case "newest" -> Sort.by("id").descending(); // id tự tăng nên id lớn = mới thêm
-            default -> throw new IllegalArgumentException("sort chỉ nhận price_asc, price_desc hoặc newest");
+            default -> throw new BadRequestException("sort chỉ nhận price_asc, price_desc hoặc newest");
         };
     }
 
@@ -83,19 +91,24 @@ public class ProductService {
     public ProductResponse create(ProductRequest data) {
         Product product = new Product();
         copyFields(product, data);
-        return toResponse(repository.save(product));
+        Product saved = repository.save(product);
+        log.info("Tạo mẫu giày id={}", saved.getId());
+        return toResponse(saved);
     }
 
     public ProductResponse update(Long id, ProductRequest data) {
         Product product = findEntity(id);
         copyFields(product, data); // danh sách ảnh và biến thể giữ nguyên
-        return toResponse(repository.save(product));
+        Product saved = repository.save(product);
+        log.info("Cập nhật mẫu giày id={}", id);
+        return toResponse(saved);
     }
 
     @Transactional
     public void delete(Long id) {
         Product product = findEntity(id);
         repository.delete(product); // cascade = ALL => ảnh và biến thể bị xóa theo
+        log.info("Xóa mẫu giày id={} cùng {} biến thể", id, product.getVariants().size());
     }
 
     // ================== Ảnh sản phẩm ==================
@@ -107,6 +120,7 @@ public class ProductService {
         image.setImageUrl(data.imageUrl().trim());
         image.setProduct(product);
         ProductImage saved = imageRepository.save(image);
+        log.info("Thêm ảnh id={} cho mẫu giày id={}", saved.getId(), productId);
         return new ProductResponse.Image(saved.getId(), saved.getImageUrl());
     }
 
@@ -117,6 +131,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy ảnh id = " + imageId));
         imageRepository.delete(image);
+        log.info("Xóa ảnh id={} của mẫu giày id={}", imageId, productId);
     }
 
     // ================== Hàm phụ ==================

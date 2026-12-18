@@ -3,6 +3,7 @@ package com.phcanh.orderservice.service;
 import com.phcanh.orderservice.dto.CartItemRequest;
 import com.phcanh.orderservice.entity.Cart;
 import com.phcanh.orderservice.entity.CartItem;
+import com.phcanh.orderservice.exception.BadRequestException;
 import com.phcanh.orderservice.exception.ResourceNotFoundException;
 import com.phcanh.orderservice.repository.CartRepository;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,7 @@ public class CartService {
     @Transactional
     public Cart updateItem(Long customerId, Long itemId, int quantity) {
         if (quantity <= 0) {
-            throw new IllegalArgumentException("Số lượng phải > 0");
+            throw new BadRequestException("Số lượng phải > 0");
         }
 
         Cart cart = getByCustomer(customerId);

@@ -1,6 +1,7 @@
 package com.phcanh.returnservice.client;
 
 import com.phcanh.returnservice.dto.OrderSummary;
+import com.phcanh.returnservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,7 +23,12 @@ public class OrderClient {
     }
 
     public OrderSummary get(Long orderId) {
-        return restClient.get().uri("/api/orders/{id}", orderId).retrieve().body(OrderSummary.class);
+        OrderSummary order = restClient.get().uri("/api/orders/{id}", orderId).retrieve().body(OrderSummary.class);
+        // items/totalAmount dùng để tính hoàn tiền, thiếu thì coi như Order trả rỗng
+        if (order == null || order.items() == null || order.totalAmount() == null) {
+            throw new BadGatewayException("Order Service trả về dữ liệu rỗng");
+        }
+        return order;
     }
 
     public void returns(Long orderId, Long returnRequestId, List<Line> items) {

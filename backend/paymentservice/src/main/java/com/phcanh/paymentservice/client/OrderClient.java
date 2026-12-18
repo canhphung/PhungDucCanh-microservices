@@ -1,6 +1,7 @@
 package com.phcanh.paymentservice.client;
 
 import com.phcanh.paymentservice.dto.OrderSummary;
+import com.phcanh.paymentservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -25,7 +26,9 @@ public class OrderClient {
     }
 
     public OrderSummary get(Long orderId) {
-        return restClient.get().uri("/api/orders/{id}", orderId).retrieve().body(OrderSummary.class);
+        OrderSummary order = restClient.get().uri("/api/orders/{id}", orderId).retrieve().body(OrderSummary.class);
+        if (order == null) throw new BadGatewayException("Order Service trả về dữ liệu rỗng");
+        return order;
     }
 
     // Đơn không còn chờ thanh toán => 400 "Đơn hàng không còn chờ thanh toán"

@@ -13,6 +13,6 @@ export const inventoryService = {
   exportStock: async (data) => (await inventoryApi.post("/stocks/export", data)).data,
   setThreshold: async (variantId, value) =>
     (await inventoryApi.patch(`/stocks/${variantId}/threshold`, null, { params: { value } })).data,
-  // params: { variantId, type } (không bắt buộc)
+  // params: { variantId, type, from, to, page, size } => PageResponse { content, page, size, totalElements, totalPages }
   transactions: async (params) => (await inventoryApi.get("/stocks/transactions", { params })).data,
 };

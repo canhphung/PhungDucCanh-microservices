@@ -22,6 +22,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
               and (:brandId is null or b.id = :brandId)
               and (:minPrice is null or p.price >= :minPrice)
               and (:maxPrice is null or p.price <= :maxPrice)
+              and (:active is null or p.active = :active)
               and ((:size is null and :color is null) or exists (
                     select v.id from ProductVariant v
                     where v.product = p and v.active = true
@@ -29,5 +30,5 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                       and (:color is null or lower(v.color) = lower(:color))))
             """)
     List<Product> search(String keyword, Long categoryId, Long brandId, String size, String color,
-                         BigDecimal minPrice, BigDecimal maxPrice, Sort sort);
+                         BigDecimal minPrice, BigDecimal maxPrice, Boolean active, Sort sort);
 }

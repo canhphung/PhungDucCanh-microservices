@@ -3,11 +3,15 @@ package com.phcanh.orderservice.messaging;
 import com.phcanh.orderservice.config.RabbitMQConfig;
 import com.phcanh.orderservice.dto.EmailMessage;
 import com.phcanh.orderservice.service.EmailService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 @Component
 public class EmailConsumer {
+
+    private static final Logger log = LoggerFactory.getLogger(EmailConsumer.class);
 
     private final EmailService emailService;
 
@@ -17,10 +21,9 @@ public class EmailConsumer {
 
     @RabbitListener(queues = RabbitMQConfig.QUEUE_NAME)
     public void receiveMessage(EmailMessage message) throws InterruptedException {
-        System.out.println("Consumer - Nhận Message: " + message);
-        System.out.printf("Gửi tới %s <%s>: đơn #%d, tổng %s đ%n",
-                message.customerName(), message.email(), message.orderId(), message.totalAmount());
-        System.out.println("Consumer Thread: " + Thread.currentThread().getName());
+        // Không log tên/email khách, chỉ orderId
+        log.info("Consumer - Nhận message email cho đơn #{}, tổng {} đ", message.orderId(), message.totalAmount());
+        log.info("Consumer Thread: {}", Thread.currentThread().getName());
         emailService.sendEmail();
     }
 }

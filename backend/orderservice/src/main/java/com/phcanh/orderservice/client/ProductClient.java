@@ -1,6 +1,7 @@
 package com.phcanh.orderservice.client;
 
 import com.phcanh.orderservice.dto.VariantResponse;
+import com.phcanh.orderservice.exception.BadGatewayException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -27,9 +28,11 @@ public class ProductClient {
 
     // Lấy nhiều biến thể trong 1 lần gọi; thiếu id nào thì Product trả 404
     public List<VariantResponse> getVariants(Collection<Long> variantIds) {
-        return restClient.get()
+        List<VariantResponse> variants = restClient.get()
                 .uri(b -> b.path("/api/variants").queryParam("ids", variantIds.toArray()).build())
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
+        if (variants == null) throw new BadGatewayException("Product Service trả về dữ liệu rỗng");
+        return variants;
     }
 }

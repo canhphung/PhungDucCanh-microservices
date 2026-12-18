@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -22,7 +23,10 @@ import java.time.LocalDateTime;
 
 /** Bảng refunds - yêu cầu hoàn tiền của một payment. Chống hoàn trùng: partial unique index trong schema.sql. */
 @Entity
-@Table(name = "refunds")
+@Table(name = "refunds", indexes = {
+        @Index(columnList = "payment_id"),
+        @Index(columnList = "order_id")
+})
 @Check(constraints = "amount > 0")
 @Getter
 @Setter

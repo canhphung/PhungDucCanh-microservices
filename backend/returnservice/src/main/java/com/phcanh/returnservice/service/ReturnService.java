@@ -5,6 +5,7 @@ import com.phcanh.returnservice.client.OrderClient;
 import com.phcanh.returnservice.client.PaymentClient;
 import com.phcanh.returnservice.client.ProductClient;
 import com.phcanh.returnservice.dto.OrderSummary;
+import com.phcanh.returnservice.dto.PageResponse;
 import com.phcanh.returnservice.dto.ReturnCreateRequest;
 import com.phcanh.returnservice.dto.ReturnResponse;
 import com.phcanh.returnservice.dto.ReturnStatsResponse;
@@ -14,8 +15,14 @@ import com.phcanh.returnservice.entity.ReturnRequest;
 import com.phcanh.returnservice.entity.ReturnStatus;
 import com.phcanh.returnservice.entity.ReturnType;
 import com.phcanh.returnservice.exception.BadGatewayException;
+import com.phcanh.returnservice.exception.BadRequestException;
+import com.phcanh.returnservice.exception.ConflictException;
 import com.phcanh.returnservice.exception.ResourceNotFoundException;
 import com.phcanh.returnservice.repository.ReturnRequestRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
@@ -30,6 +37,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +49,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ReturnService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReturnService.class);
 
     private static final int RETURN_DAYS = 7;
 
@@ -59,8 +69,14 @@ public class ReturnService {
         this.paymentClient = paymentClient;
     }
 
-    public List<ReturnResponse> search(Long customerId, Long orderId, ReturnStatus status, ReturnType type) {
-        return repository.search(customerId, orderId, status, type).stream().map(ReturnResponse::from).toList();
+    /** Lọc + phân trang ở DB, mới nhất trước. from/to lọc theo ngày tạo (from <= created_at < to + 1 ngày). */
+    @Transactional(readOnly = true)
+    public PageResponse<ReturnResponse> search(Long customerId, Long orderId, ReturnStatus status, ReturnType type,
+                                               LocalDate from, LocalDate to, int page, int size) {
+        requireRange(from, to);
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        return PageResponse.of(repository.search(customerId, orderId, status, type, start(from), end(to), pageable)
+                .map(ReturnResponse::from));
     }
 
     public ReturnResponse getById(Long id, Long customerId) {
@@ -72,20 +88,21 @@ public class ReturnService {
     public ReturnResponse create(ReturnCreateRequest request) {
         OrderSummary order = orderClient.get(request.orderId());
         if (!request.customerId().equals(order.customerId())) {
-            throw new IllegalArgumentException("Đơn hàng không thuộc khách hàng này");
+            throw new BadRequestException("Đơn hàng không thuộc khách hàng này");
         }
         if (!"COMPLETED".equals(order.status())) {
-            throw new IllegalArgumentException("Chỉ đổi/trả được đơn đã giao thành công");
+            throw new BadRequestException("Chỉ đổi/trả được đơn đã giao thành công");
         }
         // Đơn COMPLETED từ trước khi có completed_at thì không xác định được hạn => coi như đã quá hạn
         if (order.completedAt() == null || order.completedAt().plusDays(RETURN_DAYS).isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Đã quá thời hạn đổi/trả (7 ngày kể từ khi nhận hàng)");
+            throw new BadRequestException("Đã quá thời hạn đổi/trả (7 ngày kể từ khi nhận hàng)");
         }
 
         // Trước khi cộng số lượng đã yêu cầu, nếu không 2 request cùng lúc đều thấy "còn đủ"
         repository.lockOrder(order.id());
+        // Id trùng (dữ liệu Order lỗi) thì giữ dòng đầu, không để toMap ném IllegalStateException
         Map<Long, OrderSummary.Item> orderItems = order.items().stream()
-                .collect(Collectors.toMap(OrderSummary.Item::id, Function.identity()));
+                .collect(Collectors.toMap(OrderSummary.Item::id, Function.identity(), (a, b) -> a));
         Map<Long, Long> used = new HashMap<>();
         repository.sumActiveQuantityByOrderItem(order.id())
                 .forEach(row -> used.put((Long) row[0], ((Number) row[1]).longValue()));
@@ -99,10 +116,10 @@ public class ReturnService {
         Set<Long> seen = new HashSet<>();
         for (ReturnCreateRequest.Item line : request.items()) {
             OrderSummary.Item oi = orderItems.get(line.orderItemId());
-            if (oi == null) throw new IllegalArgumentException("Sản phẩm không thuộc đơn hàng");
-            if (!seen.add(line.orderItemId())) throw new IllegalArgumentException("Sản phẩm bị trùng trong yêu cầu");
+            if (oi == null) throw new BadRequestException("Sản phẩm không thuộc đơn hàng");
+            if (!seen.add(line.orderItemId())) throw new BadRequestException("Sản phẩm bị trùng trong yêu cầu");
             if (used.getOrDefault(oi.id(), 0L) + line.quantity() > oi.quantity()) {
-                throw new IllegalArgumentException("Số lượng đổi/trả vượt quá số lượng đã mua");
+                throw new BadRequestException("Số lượng đổi/trả vượt quá số lượng đã mua");
             }
 
             ReturnItem item = new ReturnItem();
@@ -120,7 +137,7 @@ public class ReturnService {
                 item.setNewVariantId(v.id());
                 item.setNewSize(v.size());
             } else if (line.newVariantId() != null) {
-                throw new IllegalArgumentException("Yêu cầu trả hàng không chọn size mới");
+                throw new BadRequestException("Yêu cầu trả hàng không chọn size mới");
             }
             r.getItems().add(item);
         }
@@ -136,17 +153,20 @@ public class ReturnService {
             try {
                 inventoryClient.reserve(r.getId(), lines);
             } catch (HttpClientErrorException.Conflict outOfStock) {
-                throw new IllegalStateException("Size mới đã hết hàng");
+                log.info("Đổi size bị từ chối do hết hàng, returnRequestId={}", r.getId());
+                throw new ConflictException("Size mới đã hết hàng");
             } catch (ResourceAccessException timeout) {
                 // Inventory có thể đã giữ hàng nhưng trả lời chậm => trả lại trước khi rollback yêu cầu
                 try {
                     inventoryClient.release(r.getId());
                 } catch (RestClientException ignored) {
                     // shortcut: release lỗi thì hàng bị giữ mồ côi, admin release tay theo (RETURN, id)
+                    log.warn("Trả hàng giữ sau timeout thất bại, cần release tay (RETURN, {})", r.getId(), ignored);
                 }
                 throw timeout;
             }
         }
+        log.info("Tạo yêu cầu {} type={}, orderId={}, customerId={}", r.getId(), r.getType(), r.getOrderId(), r.getCustomerId());
         return ReturnResponse.from(r);
     }
 
@@ -156,6 +176,7 @@ public class ReturnService {
         requireStatus(r, ReturnStatus.PENDING);
         r.setStatus(ReturnStatus.RECEIVED);
         r.setReceivedAt(LocalDateTime.now());
+        log.info("Yêu cầu {} đã nhận hàng (RECEIVED)", id);
         return ReturnResponse.from(r);
     }
 
@@ -167,6 +188,7 @@ public class ReturnService {
         if (r.getType() == ReturnType.EXCHANGE) inventoryClient.release(id);
         r.setStatus(ReturnStatus.CANCELLED);
         r.setProcessedAt(LocalDateTime.now());
+        log.info("Yêu cầu {} bị khách hủy (CANCELLED)", id);
         return ReturnResponse.from(r);
     }
 
@@ -174,18 +196,19 @@ public class ReturnService {
     @Transactional
     public ReturnResponse reject(Long id, String adminNote) {
         if (adminNote == null || adminNote.isBlank()) {
-            throw new IllegalArgumentException("Vui lòng nhập lý do từ chối");
+            throw new BadRequestException("Vui lòng nhập lý do từ chối");
         }
         ReturnRequest r = find(id, null);
         requireStatus(r, ReturnStatus.PENDING, ReturnStatus.RECEIVED);
         // Duyệt dở (đã hoàn tiền hoặc đã nhập kho) thì chỉ được bấm duyệt lại cho xong, không từ chối nữa
         if (r.getRefundId() != null || r.isRestocked()) {
-            throw new IllegalStateException("Yêu cầu đã được duyệt một phần, vui lòng bấm duyệt lại để hoàn tất");
+            throw new ConflictException("Yêu cầu đã được duyệt một phần, vui lòng bấm duyệt lại để hoàn tất");
         }
         if (r.getType() == ReturnType.EXCHANGE) inventoryClient.release(id);
         r.setStatus(ReturnStatus.REJECTED);
         r.setAdminNote(adminNote.trim());
         r.setProcessedAt(LocalDateTime.now());
+        log.info("Yêu cầu {} bị từ chối (REJECTED)", id);
         return ReturnResponse.from(r);
     }
 
@@ -205,12 +228,14 @@ public class ReturnService {
             r.setRefundAmount(amount);
             if (amount.signum() > 0) r.setRefundId(paymentClient.refund(r.getOrderId(), id, amount));
             r = repository.save(r);
+            log.info("Yêu cầu {} đã hoàn tiền amount={}, refundId={}", id, amount, r.getRefundId());
         }
         if (!r.isRestocked()) {
             inventoryClient.importReturned(id, r.getItems().stream()
                     .map(i -> new InventoryClient.Line(i.getVariantId(), i.getQuantity())).toList());
             r.setRestocked(true);
             r = repository.save(r);
+            log.info("Yêu cầu {} đã nhập lại kho", id);
         }
         if (r.getType() == ReturnType.EXCHANGE) inventoryClient.commit(id);
 
@@ -218,14 +243,15 @@ public class ReturnService {
         r.setProcessedAt(LocalDateTime.now());
         if (adminNote != null && !adminNote.isBlank()) r.setAdminNote(adminNote.trim());
         r = repository.save(r);
+        log.info("Yêu cầu {} đã duyệt (APPROVED), type={}", id, r.getType());
         return ReturnResponse.from(r.getType() == ReturnType.RETURN ? notifyOrder(r) : r);
     }
 
     /** Lọc theo ngày tạo: from <= created_at < to + 1 ngày. Map có đủ mọi loại/trạng thái, kể cả 0. */
     public ReturnStatsResponse stats(LocalDate from, LocalDate to) {
-        // Không lọc thì dùng mốc rất xa: Postgres không đoán được kiểu của tham số null trong "? is null"
-        LocalDateTime start = from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
-        LocalDateTime end = to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(3000, 1, 1, 0, 0);
+        requireRange(from, to);
+        LocalDateTime start = start(from);
+        LocalDateTime end = end(to);
         Map<ReturnType, Long> byType = new EnumMap<>(ReturnType.class);
         Map<ReturnStatus, Long> byStatus = new EnumMap<>(ReturnStatus.class);
         for (ReturnType t : ReturnType.values()) byType.put(t, 0L);
@@ -240,6 +266,21 @@ public class ReturnService {
 
     // ================== Hàm phụ ==================
 
+    private static void requireRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("Ngày bắt đầu phải trước ngày kết thúc");
+        }
+    }
+
+    // Không lọc thì dùng mốc rất xa: Postgres không đoán được kiểu của tham số null trong "? is null"
+    private static LocalDateTime start(LocalDate from) {
+        return from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
+    }
+
+    private static LocalDateTime end(LocalDate to) {
+        return to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(3000, 1, 1, 0, 0);
+    }
+
     private ReturnRequest find(Long id, Long customerId) {
         return repository.findWithItemsById(id)
                 .filter(r -> customerId == null || customerId.equals(r.getCustomerId()))
@@ -248,20 +289,20 @@ public class ReturnService {
 
     private static void requireStatus(ReturnRequest r, ReturnStatus... allowed) {
         for (ReturnStatus s : allowed) if (r.getStatus() == s) return;
-        throw new IllegalStateException("Yêu cầu ở trạng thái " + r.getStatus() + ", không thể thực hiện thao tác này");
+        throw new ConflictException("Yêu cầu ở trạng thái " + r.getStatus() + ", không thể thực hiện thao tác này");
     }
 
     private VariantSummary checkNewVariant(OrderSummary.Item old, Long newVariantId) {
-        if (newVariantId == null) throw new IllegalArgumentException("Vui lòng chọn size mới");
+        if (newVariantId == null) throw new BadRequestException("Vui lòng chọn size mới");
         VariantSummary v = productClient.getVariant(newVariantId);
-        if (!old.productId().equals(v.productId()) || !old.color().equalsIgnoreCase(v.color())) {
-            throw new IllegalArgumentException("Size mới phải cùng mẫu và cùng màu");
+        if (!Objects.equals(old.productId(), v.productId()) || old.color() == null || !old.color().equalsIgnoreCase(v.color())) {
+            throw new BadRequestException("Size mới phải cùng mẫu và cùng màu");
         }
-        if (old.size().equalsIgnoreCase(v.size())) {
-            throw new IllegalArgumentException("Size mới phải khác size đang có");
+        if (old.size() == null || old.size().equalsIgnoreCase(v.size())) {
+            throw new BadRequestException("Size mới phải khác size đang có");
         }
         if (!Boolean.TRUE.equals(v.active()) || Boolean.FALSE.equals(v.productActive())) {
-            throw new IllegalArgumentException("Size mới đã ngừng kinh doanh");
+            throw new BadRequestException("Size mới đã ngừng kinh doanh");
         }
         return v;
     }
@@ -281,9 +322,11 @@ public class ReturnService {
             orderClient.returns(r.getOrderId(), r.getId(), r.getItems().stream()
                     .map(i -> new OrderClient.Line(i.getOrderItemId(), i.getQuantity())).toList());
         } catch (RestClientException e) {
+            log.warn("Báo Order thất bại, returnRequestId={}, orderId={}", r.getId(), r.getOrderId(), e);
             throw new BadGatewayException("Đã duyệt, chưa cập nhật được đơn hàng, vui lòng bấm duyệt lại");
         }
         r.setOrderNotified(true);
+        log.info("Yêu cầu {} đã báo Order {}", r.getId(), r.getOrderId());
         return repository.save(r);
     }
 

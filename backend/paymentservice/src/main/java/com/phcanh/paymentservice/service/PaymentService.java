@@ -2,6 +2,7 @@ package com.phcanh.paymentservice.service;
 
 import com.phcanh.paymentservice.client.OrderClient;
 import com.phcanh.paymentservice.dto.OrderSummary;
+import com.phcanh.paymentservice.dto.PageResponse;
 import com.phcanh.paymentservice.dto.PaymentRequest;
 import com.phcanh.paymentservice.dto.PaymentResponse;
 import com.phcanh.paymentservice.dto.PaymentStatsResponse;
@@ -11,10 +12,17 @@ import com.phcanh.paymentservice.entity.PaymentMethod;
 import com.phcanh.paymentservice.entity.PaymentStatus;
 import com.phcanh.paymentservice.entity.Refund;
 import com.phcanh.paymentservice.entity.RefundSource;
+import com.phcanh.paymentservice.exception.BadRequestException;
+import com.phcanh.paymentservice.exception.ConflictException;
 import com.phcanh.paymentservice.exception.ResourceNotFoundException;
 import com.phcanh.paymentservice.repository.PaymentRepository;
 import com.phcanh.paymentservice.repository.RefundRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionCallback;
@@ -28,6 +36,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -40,6 +49,7 @@ import java.util.stream.Collectors;
 @Service
 public class PaymentService {
 
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
     private static final EnumSet<PaymentStatus> ACTIVE = EnumSet.of(PaymentStatus.PENDING, PaymentStatus.PAID);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -58,13 +68,17 @@ public class PaymentService {
         this.tx = tx;
     }
 
-    public List<PaymentResponse> search(Long orderId, Long customerId, PaymentStatus status, PaymentMethod method) {
-        List<Payment> payments = repository.search(orderId, customerId, status, method);
-        if (payments.isEmpty()) return List.of();
-        Map<Long, List<RefundResponse>> refunds = refundRepository
-                .findByPaymentIds(payments.stream().map(Payment::getId).toList()).stream()
+    /** Lọc theo ngày tạo: from <= createdAt < to + 1 ngày. q: tiền tố mã giao dịch, không phân biệt hoa thường. */
+    public PageResponse<PaymentResponse> search(Long orderId, Long customerId, PaymentStatus status, PaymentMethod method,
+                                                String q, LocalDate from, LocalDate to, int page, int size) {
+        checkRange(from, to);
+        String code = q == null ? "" : q.trim().toUpperCase(Locale.ROOT);
+        Page<Payment> payments = repository.search(orderId, customerId, status, method, code, start(from), end(to),
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+        Map<Long, List<RefundResponse>> refunds = payments.isEmpty() ? Map.of() : refundRepository
+                .findByPaymentIds(payments.getContent().stream().map(Payment::getId).toList()).stream()
                 .map(RefundResponse::from).collect(Collectors.groupingBy(RefundResponse::paymentId));
-        return payments.stream().map(p -> PaymentResponse.from(p, refunds.getOrDefault(p.getId(), List.of()))).toList();
+        return PageResponse.of(payments.map(p -> PaymentResponse.from(p, refunds.getOrDefault(p.getId(), List.of()))));
     }
 
     /** customerId != null (Client) mà không phải chủ giao dịch => 404, không tiết lộ giao dịch tồn tại. */
@@ -76,7 +90,8 @@ public class PaymentService {
     public PaymentResponse create(PaymentRequest request) {
         OrderSummary order = orderClient.get(request.orderId());
         if (!request.customerId().equals(order.customerId())) {
-            throw new IllegalArgumentException("Đơn hàng không thuộc khách hàng này");
+            // Giống find(): không tiết lộ đơn của người khác tồn tại
+            throw new ResourceNotFoundException("Không tìm thấy đơn hàng");
         }
         // Đơn tạo trước khi có Payment không có phương thức => coi như COD (giống bên Order)
         PaymentMethod method = order.paymentMethod() != null ? order.paymentMethod() : PaymentMethod.COD;
@@ -84,24 +99,25 @@ public class PaymentService {
         // khoản thu PAID, Return mới hoàn tiền được
         boolean codDelivering = method == PaymentMethod.COD && "SHIPPING".equals(order.status());
         if (!"PENDING".equals(order.status()) && !codDelivering) {
-            throw new IllegalArgumentException("Đơn hàng không còn ở trạng thái chờ thanh toán");
+            throw new BadRequestException("Đơn hàng không còn ở trạng thái chờ thanh toán");
         }
         if (order.totalAmount() == null || order.totalAmount().signum() <= 0) {
-            throw new IllegalArgumentException("Đơn hàng không cần thanh toán");
+            throw new BadRequestException("Đơn hàng không cần thanh toán");
         }
+        LocalDateTime orderedAt = order.createdAt() != null ? order.createdAt() : LocalDateTime.now();
         LocalDateTime expiresAt = switch (method) {
             case COD -> null;
-            case BANK_TRANSFER -> order.createdAt().plusHours(24);
-            case E_WALLET -> order.createdAt().plusMinutes(15);
+            case BANK_TRANSFER -> orderedAt.plusHours(24);
+            case E_WALLET -> orderedAt.plusMinutes(15);
         };
         if (expiresAt != null && expiresAt.isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Đơn hàng đã quá hạn thanh toán");
+            throw new BadRequestException("Đơn hàng đã quá hạn thanh toán");
         }
         if (repository.existsByOrderIdAndStatusIn(order.id(), ACTIVE)) {
-            throw new IllegalStateException("Đơn hàng đã có giao dịch thanh toán");
+            throw new ConflictException("Đơn hàng đã có giao dịch thanh toán");
         }
         try {
-            return tx.execute(s -> {
+            PaymentResponse created = tx.execute(s -> {
                 Payment p = new Payment();
                 p.setOrderId(order.id());
                 p.setCustomerId(order.customerId());
@@ -114,9 +130,12 @@ public class PaymentService {
                 p.setTransactionCode("PAY" + LocalDate.now().format(DAY) + p.getId());
                 return PaymentResponse.from(p, List.of());
             });
+            log.info("Tạo giao dịch id={} orderId={} method={}", created.id(), order.id(), method);
+            return created;
         } catch (DataIntegrityViolationException duplicate) {
             // 2 request tạo cùng lúc: partial unique index ux_payment_active chặn request sau
-            throw new IllegalStateException("Đơn hàng đã có giao dịch thanh toán");
+            log.warn("Tạo trùng giao dịch cho orderId={}", order.id());
+            throw new ConflictException("Đơn hàng đã có giao dịch thanh toán");
         }
     }
 
@@ -129,13 +148,14 @@ public class PaymentService {
     public PaymentResponse confirm(Long id, String note) {
         Payment p = find(id, null);
         switch (p.getMethod()) {
-            case E_WALLET -> throw new IllegalArgumentException("Giao dịch ví điện tử không xác nhận thủ công");
+            case E_WALLET -> throw new BadRequestException("Giao dịch ví điện tử không xác nhận thủ công");
             case COD -> {
                 return save(s -> {
                     Payment locked = lock(id);
                     if (locked.getStatus() == PaymentStatus.PAID) return locked;
                     requireStatus(locked, PaymentStatus.PENDING);
                     markPaid(locked, note);
+                    log.info("Xác nhận thu COD paymentId={} orderId={}", id, locked.getOrderId());
                     return locked;
                 });
             }
@@ -151,9 +171,10 @@ public class PaymentService {
         boolean orderCancelled = false;
         try {
             orderClient.paid(p.getOrderId(), p.getId(), p.getAmount());
-        } catch (HttpClientErrorException.BadRequest notPending) {
+        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.Conflict notPending) {
             if (!"CANCELLED".equals(orderClient.get(p.getOrderId()).status())) throw notPending;
             orderCancelled = true;
+            log.warn("Chuyển khoản về sau khi đơn đã hủy paymentId={} orderId={} => tạo hoàn tiền", id, p.getOrderId());
         }
         boolean refund = orderCancelled;
         return save(s -> {
@@ -165,6 +186,7 @@ public class PaymentService {
                 refundService.add(locked, RefundSource.ORDER_CANCEL, null, locked.getAmount(),
                         "Đơn đã hủy trước khi xác nhận chuyển khoản");
             }
+            log.info("Xác nhận chuyển khoản paymentId={} orderId={}", id, locked.getOrderId());
             return locked;
         });
     }
@@ -173,7 +195,7 @@ public class PaymentService {
     public PaymentResponse simulate(Long id, Long customerId, boolean success) {
         Payment p = find(id, customerId);
         if (p.getMethod() != PaymentMethod.E_WALLET) {
-            throw new IllegalArgumentException("Chỉ giao dịch ví điện tử mới dùng mô phỏng");
+            throw new BadRequestException("Chỉ giao dịch ví điện tử mới dùng mô phỏng");
         }
         if (success && p.getStatus() == PaymentStatus.PAID) return toResponse(p); // bấm 2 lần
         boolean expired = p.getStatus() == PaymentStatus.EXPIRED
@@ -181,15 +203,16 @@ public class PaymentService {
         // Order đã nhận /paid ngay trước hạn nhưng Payment chưa kịp lưu (timeout, job hết hạn chen giữa): ghi PAID theo Order
         if (success && expired && paidOnOrder(p)) return finish(id, PaymentStatus.PAID);
         requireStatus(p, PaymentStatus.PENDING);
-        if (expired) throw new IllegalArgumentException("Giao dịch đã hết hạn");
+        if (expired) throw new ConflictException("Giao dịch đã hết hạn");
 
         PaymentStatus result;
         if (success) {
             try {
                 orderClient.paid(p.getOrderId(), p.getId(), p.getAmount());
                 result = PaymentStatus.PAID;
-            } catch (HttpClientErrorException.BadRequest notPending) {
+            } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.Conflict notPending) {
                 if (!"CANCELLED".equals(orderClient.get(p.getOrderId()).status())) throw notPending;
+                log.warn("Order từ chối /paid vì đơn đã hủy paymentId={} orderId={}", id, p.getOrderId());
                 result = PaymentStatus.CANCELLED; // đơn đã hủy, tiền chưa trừ
             }
         } else if (paidOnOrder(p)) {
@@ -199,9 +222,10 @@ public class PaymentService {
             try {
                 orderClient.cancel(p.getOrderId(), "Thanh toán thất bại");
                 result = PaymentStatus.FAILED;
-            } catch (HttpClientErrorException.BadRequest notCancelled) {
-                // 400: đơn đã kết thúc, hoặc vừa nhận /paid (refund từ chối vì giao dịch chưa PAID)
+            } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.Conflict notCancelled) {
+                // 400/409: đơn đã kết thúc, hoặc vừa nhận /paid (refund từ chối vì giao dịch chưa PAID)
                 result = paidOnOrder(p) ? PaymentStatus.PAID : PaymentStatus.FAILED;
+                log.warn("Order từ chối hủy đơn paymentId={} orderId={} => {}", id, p.getOrderId(), result);
             }
         }
         return finish(id, result);
@@ -213,6 +237,7 @@ public class PaymentService {
     }
 
     private PaymentResponse finish(Long id, PaymentStatus result) {
+        log.info("Kết quả ví mô phỏng paymentId={} => {}", id, result);
         return save(s -> {
             Payment locked = lock(id);
             if (result == PaymentStatus.PAID) {
@@ -228,14 +253,14 @@ public class PaymentService {
     /** Mỗi phút: giao dịch online quá hạn => EXPIRED. Không gọi Order, Order tự hủy đơn theo cùng mốc. */
     @Scheduled(fixedDelay = 60_000)
     public void expireOverdue() {
-        tx.executeWithoutResult(s -> repository.expireOverdue(LocalDateTime.now()));
+        Integer n = tx.execute(s -> repository.expireOverdue(LocalDateTime.now()));
+        if (n != null && n > 0) log.info("Đã chuyển {} giao dịch quá hạn sang EXPIRED", n);
     }
 
     /** Lọc theo ngày: from <= thời điểm < to + 1 ngày. Đủ 3 phương thức, kể cả khi chưa có giao dịch. */
     public List<PaymentStatsResponse> stats(LocalDate from, LocalDate to) {
-        // Không lọc thì dùng mốc rất xa: Postgres không đoán được kiểu của tham số null trong "? is null"
-        LocalDateTime start = from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
-        LocalDateTime end = to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(3000, 1, 1, 0, 0);
+        checkRange(from, to);
+        LocalDateTime start = start(from), end = end(to);
         Map<Object, Object[]> paid = repository.paidByMethod(start, end).stream().collect(Collectors.toMap(r -> r[0], r -> r));
         Map<Object, Object[]> refunded = refundRepository.refundedByMethod(start, end).stream().collect(Collectors.toMap(r -> r[0], r -> r));
         return Arrays.stream(PaymentMethod.values()).map(m -> {
@@ -246,6 +271,21 @@ public class PaymentService {
     }
 
     // ================== Hàm phụ ==================
+
+    static void checkRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("Ngày bắt đầu phải trước ngày kết thúc");
+        }
+    }
+
+    // Không lọc thì dùng mốc rất xa: Postgres không đoán được kiểu của tham số null trong "? is null"
+    private static LocalDateTime start(LocalDate from) {
+        return from != null ? from.atStartOfDay() : LocalDateTime.of(2000, 1, 1, 0, 0);
+    }
+
+    private static LocalDateTime end(LocalDate to) {
+        return to != null ? to.plusDays(1).atStartOfDay() : LocalDateTime.of(3000, 1, 1, 0, 0);
+    }
 
     private Payment find(Long id, Long customerId) {
         return repository.findById(id)
@@ -269,7 +309,7 @@ public class PaymentService {
 
     private static void requireStatus(Payment p, PaymentStatus... allowed) {
         if (!Arrays.asList(allowed).contains(p.getStatus())) {
-            throw new IllegalArgumentException("Giao dịch đã kết thúc, không thể cập nhật");
+            throw new ConflictException("Giao dịch đã kết thúc, không thể cập nhật");
         }
     }
 

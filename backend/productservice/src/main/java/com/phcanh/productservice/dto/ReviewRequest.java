@@ -5,12 +5,15 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public record ReviewRequest(
         @NotNull(message = "customerId không được để trống")
+        @Positive(message = "customerId phải lớn hơn 0")
         Long customerId, // shortcut: client tự gửi customerId, thay bằng JWT khi có đăng nhập
 
+        @Positive(message = "variantId phải lớn hơn 0")
         Long variantId,
 
         @NotNull(message = "Vui lòng chấm sao")

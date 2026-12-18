@@ -14,6 +14,7 @@ import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Pagination from "../../components/admin/Pagination";
 import SizeTag from "../../components/admin/SizeTag";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -33,7 +34,10 @@ export default function StockPage() {
   const [products, setProducts] = useState([]);
   const [lowOnly, setLowOnly] = useState(false);
   const [form, setForm] = useState({ action: "import", variantId: params.get("variantId") ?? "", amount: "", note: "" });
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState(null); // PageResponse lịch sử nhập/xuất
+  const [histFilter, setHistFilter] = useState({ type: "", from: "", to: "" });
+  const [histPage, setHistPage] = useState(0);
+  const [histError, setHistError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
@@ -49,19 +53,27 @@ export default function StockPage() {
   }, []);
   useEffect(() => {
     let stale = false; // bỏ kết quả của size chọn trước nếu về sau
-    inventoryService.transactions(form.variantId ? { variantId: form.variantId } : undefined)
-      .then((list) => !stale && setHistory(list.slice(0, 30)))
-      .catch(() => !stale && setHistory([]));
+    const params = Object.fromEntries(Object.entries({ ...histFilter, variantId: form.variantId }).filter(([, v]) => v));
+    inventoryService.transactions({ ...params, page: histPage })
+      .then((data) => { if (!stale) { setHistory(data); setHistError(null); } })
+      .catch((e) => !stale && setHistError(getApiError(e)));
     return () => { stale = true; };
-  }, [form.variantId, historyKey]);
+  }, [form.variantId, histFilter, histPage, historyKey]);
 
-  const set = (field) => (e) => { setForm({ ...form, [field]: e.target.value }); setSaved(false); };
+  // Đổi bộ lọc lịch sử hoặc size đang chọn thì về trang đầu
+  const applyHistFilter = (patch) => { setHistFilter({ ...histFilter, ...patch }); setHistPage(0); };
+  const set = (field) => (e) => {
+    setForm({ ...form, [field]: e.target.value });
+    setSaved(false);
+    if (field === "variantId") setHistPage(0);
+  };
   const current = stocks?.find((s) => s.variantId === Number(form.variantId));
   const rows = lowOnly ? stocks?.filter((s) => s.available <= s.lowStockThreshold) : stocks;
   const action = ACTIONS[form.action];
 
   function pick(variantId, nextAction = form.action) {
     setForm({ ...form, action: nextAction, variantId: String(variantId), amount: "", note: "" });
+    setHistPage(0);
     setError(null);
     setSaved(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -79,6 +91,7 @@ export default function StockPage() {
       setError(null);
       setSaved(true);
       loadStocks();
+      setHistPage(0); // lần thay đổi mới nằm ở trang đầu
       setHistoryKey((k) => k + 1);
     } catch (err) {
       setError(getApiError(err));
@@ -186,6 +199,21 @@ export default function StockPage() {
       <h2 className="mb-4 text-xl font-semibold tracking-tight">
         Lịch sử nhập/xuất{current ? ` · ${current.productName} size ${current.size} ${current.color}` : " gần đây"}
       </h2>
+      <div className="mb-4 flex flex-wrap gap-4">
+        <Field label="Loại" className="w-fit">
+          <NativeSelect className="w-48" value={histFilter.type} onChange={(e) => applyHistFilter({ type: e.target.value })}>
+            <NativeSelectOption value="">Tất cả</NativeSelectOption>
+            {Object.entries(TYPE).map(([k, v]) => <NativeSelectOption key={k} value={k}>{v}</NativeSelectOption>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Từ ngày" className="w-fit">
+          <Input type="date" className="w-40" value={histFilter.from} max={histFilter.to || undefined} onChange={(e) => applyHistFilter({ from: e.target.value })} />
+        </Field>
+        <Field label="Đến ngày" className="w-fit">
+          <Input type="date" className="w-40" value={histFilter.to} min={histFilter.from || undefined} onChange={(e) => applyHistFilter({ to: e.target.value })} />
+        </Field>
+      </div>
+      <ErrorAlert error={histError} className="mb-4" />
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
           <TableHeader>
@@ -196,7 +224,7 @@ export default function StockPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {history.map((t) => (
+            {history?.content.map((t) => (
               <TableRow key={t.id}>
                 <TableCell className="tabular-nums">{new Date(t.createdAt).toLocaleString("vi-VN")}</TableCell>
                 <TableCell>{TYPE[t.type]}{t.referenceId && <span className="text-muted-foreground"> · {t.referenceType === "ORDER" ? "đơn" : "đổi/trả"} #{t.referenceId}</span>}</TableCell>
@@ -208,7 +236,8 @@ export default function StockPage() {
             ))}
           </TableBody>
         </Table>
-        {history.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có lần nhập/xuất nào.</p>}
+        {history?.content.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có lần nhập/xuất nào.</p>}
+        <Pagination data={history} onChange={setHistPage} />
       </Card>
     </>
   );

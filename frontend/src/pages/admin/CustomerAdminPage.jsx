@@ -10,21 +10,26 @@ import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Pagination from "../../components/admin/Pagination";
 import StatusChip from "../../components/admin/StatusChip";
 
 /** Khách hàng: tìm theo tên/email/SĐT, khóa hoặc mở khóa tài khoản. */
 export default function CustomerAdminPage() {
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState({ keyword: "", status: "" });
-  const [customers, setCustomers] = useState(null);
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState(null); // PageResponse khách hàng
+  const customers = data?.content;
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const load = () => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
-    customerService.search(params).then(setCustomers).catch((e) => setError(getApiError(e)));
+    customerService.search({ ...params, page }).then(setData).catch((e) => setError(getApiError(e)));
   };
-  useEffect(load, [filter]);
+  useEffect(load, [filter, page]);
+  // Đổi bộ lọc thì về trang đầu
+  const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
   async function toggle(c) {
     const status = c.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
@@ -45,12 +50,12 @@ export default function CustomerAdminPage() {
     <>
       <PageHeader title="Khách hàng" description="Tài khoản bị khóa không đăng nhập và đặt hàng được." />
 
-      <form className="mb-4 flex flex-wrap items-end gap-4" onSubmit={(e) => { e.preventDefault(); setFilter({ ...filter, keyword: keyword.trim() }); }}>
+      <form className="mb-4 flex flex-wrap items-end gap-4" onSubmit={(e) => { e.preventDefault(); applyFilter({ keyword: keyword.trim() }); }}>
         <Field label="Tìm kiếm" className="w-full sm:w-72">
           <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tên, email hoặc số điện thoại" />
         </Field>
         <Field label="Trạng thái" className="w-fit">
-          <NativeSelect className="w-40" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+          <NativeSelect className="w-40" value={filter.status} onChange={(e) => applyFilter({ status: e.target.value })}>
             <NativeSelectOption value="">Tất cả</NativeSelectOption>
             <NativeSelectOption value="ACTIVE">Hoạt động</NativeSelectOption>
             <NativeSelectOption value="LOCKED">Đã khóa</NativeSelectOption>
@@ -96,8 +101,9 @@ export default function CustomerAdminPage() {
             ))}
           </TableBody>
         </Table>
-        {customers === null && !error && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải khách hàng…</p>}
+        {data === null && !error && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải khách hàng…</p>}
         {customers?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Không có khách hàng nào khớp bộ lọc.</p>}
+        <Pagination data={data} onChange={setPage} />
       </Card>
     </>
   );

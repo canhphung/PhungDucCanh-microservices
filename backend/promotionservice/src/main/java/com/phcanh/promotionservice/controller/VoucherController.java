@@ -14,10 +14,15 @@ import com.phcanh.promotionservice.repository.VoucherUsageRepository;
 import com.phcanh.promotionservice.service.RedemptionService;
 import com.phcanh.promotionservice.service.VoucherService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -43,8 +48,11 @@ import java.util.List;
  *   GET/PUT/DELETE /api/vouchers/{id}, PATCH /api/vouchers/{id}/status, GET /api/vouchers/{id}/usages
  */
 @RestController
+@Validated
 @RequestMapping("/api/vouchers")
 public class VoucherController {
+
+    private static final Logger log = LoggerFactory.getLogger(VoucherController.class);
 
     private final VoucherService service;
     private final RedemptionService redemption;
@@ -57,13 +65,13 @@ public class VoucherController {
     }
 
     @GetMapping
-    public List<VoucherResponse> search(@RequestParam(required = false) String keyword,
+    public List<VoucherResponse> search(@RequestParam(required = false) @Size(max = 150, message = "Từ khóa tối đa 150 ký tự") String keyword,
                                         @RequestParam(required = false) VoucherStatus status) {
         return service.search(keyword, status);
     }
 
     @GetMapping("/available")
-    public List<VoucherResponse> available(@RequestParam(required = false) Long customerId) {
+    public List<VoucherResponse> available(@RequestParam(required = false) @Positive(message = "customerId phải lớn hơn 0") Long customerId) {
         return service.available(customerId);
     }
 
@@ -84,6 +92,7 @@ public class VoucherController {
             return redemption.redeem(request);
         } catch (DataIntegrityViolationException duplicate) {
             // 2 request redeem cùng orderId đến cùng lúc: unique order_id chặn request sau, trả usage đã lưu
+            log.warn("Redeem trùng đồng thời orderId={}, trả usage đã lưu", request.orderId());
             return usageRepository.findByOrderId(request.orderId()).map(VoucherUsageResponse::from).orElseThrow(() -> duplicate);
         }
     }
@@ -95,7 +104,7 @@ public class VoucherController {
     }
 
     @GetMapping("/{id}")
-    public VoucherResponse getById(@PathVariable Long id) {
+    public VoucherResponse getById(@PathVariable @Positive(message = "id phải lớn hơn 0") Long id) {
         return service.getById(id);
     }
 
@@ -105,23 +114,23 @@ public class VoucherController {
     }
 
     @PutMapping("/{id}")
-    public VoucherResponse update(@PathVariable Long id, @Valid @RequestBody VoucherRequest request) {
+    public VoucherResponse update(@PathVariable @Positive(message = "id phải lớn hơn 0") Long id, @Valid @RequestBody VoucherRequest request) {
         return service.update(id, request);
     }
 
     @PatchMapping("/{id}/status")
-    public VoucherResponse updateStatus(@PathVariable Long id, @Valid @RequestBody VoucherStatusRequest request) {
+    public VoucherResponse updateStatus(@PathVariable @Positive(message = "id phải lớn hơn 0") Long id, @Valid @RequestBody VoucherStatusRequest request) {
         return service.updateStatus(id, request.status());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable @Positive(message = "id phải lớn hơn 0") Long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}/usages")
-    public List<VoucherUsageResponse> usages(@PathVariable Long id) {
+    public List<VoucherUsageResponse> usages(@PathVariable @Positive(message = "id phải lớn hơn 0") Long id) {
         return service.usages(id);
     }
 }

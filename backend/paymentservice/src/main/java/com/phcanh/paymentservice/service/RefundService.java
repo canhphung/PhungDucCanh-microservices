@@ -8,9 +8,13 @@ import com.phcanh.paymentservice.entity.PaymentStatus;
 import com.phcanh.paymentservice.entity.Refund;
 import com.phcanh.paymentservice.entity.RefundSource;
 import com.phcanh.paymentservice.entity.RefundStatus;
+import com.phcanh.paymentservice.exception.BadRequestException;
+import com.phcanh.paymentservice.exception.ConflictException;
 import com.phcanh.paymentservice.exception.ResourceNotFoundException;
 import com.phcanh.paymentservice.repository.PaymentRepository;
 import com.phcanh.paymentservice.repository.RefundRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +30,7 @@ import java.util.Optional;
 @Service
 public class RefundService {
 
+    private static final Logger log = LoggerFactory.getLogger(RefundService.class);
     private final RefundRepository repository;
     private final PaymentRepository paymentRepository;
 
@@ -42,13 +47,13 @@ public class RefundService {
     @Transactional
     public RefundResponse create(RefundRequest request) {
         if (request.source() == RefundSource.RETURN && request.returnRequestId() == null) {
-            throw new IllegalArgumentException("Thiếu mã yêu cầu trả hàng");
+            throw new BadRequestException("Thiếu mã yêu cầu trả hàng");
         }
         Optional<RefundResponse> existing = findExisting(request);
         if (existing.isPresent()) return existing.get();
 
         Payment payment = paymentRepository.lockPaidByOrderId(request.orderId()).stream().findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Đơn hàng chưa được thanh toán, không cần hoàn tiền"));
+                .orElseThrow(() -> new BadRequestException("Đơn hàng chưa được thanh toán, không cần hoàn tiền"));
         return RefundResponse.from(add(payment, request.source(), request.returnRequestId(), request.amount(), request.reason()));
     }
 
@@ -59,7 +64,7 @@ public class RefundService {
         }
         if (request.returnRequestId() != null
                 && repository.existsByReturnRequestIdAndSource(request.returnRequestId(), RefundSource.RETURN)) {
-            throw new IllegalStateException("Yêu cầu trả hàng này đã được hoàn tiền");
+            throw new ConflictException("Yêu cầu trả hàng này đã được hoàn tiền");
         }
         return Optional.empty();
     }
@@ -67,7 +72,7 @@ public class RefundService {
     /** Tạo refund cho payment ĐÃ KHÓA (gọi trong transaction của bên gọi). */
     Refund add(Payment payment, RefundSource source, Long returnRequestId, BigDecimal amount, String reason) {
         if (payment.getRefundedAmount().add(amount).compareTo(payment.getAmount()) > 0) {
-            throw new IllegalArgumentException("Số tiền hoàn vượt quá số tiền đã thanh toán");
+            throw new BadRequestException("Số tiền hoàn vượt quá số tiền đã thanh toán");
         }
         Refund r = new Refund();
         r.setPayment(payment);
@@ -83,6 +88,8 @@ public class RefundService {
         repository.saveAndFlush(r);
         payment.setRefundedAmount(payment.getRefundedAmount().add(amount));
         markRefundedIfDone(payment);
+        log.info("Tạo hoàn tiền id={} paymentId={} orderId={} source={} status={}",
+                r.getId(), payment.getId(), payment.getOrderId(), source, r.getStatus());
         return r;
     }
 
@@ -91,11 +98,13 @@ public class RefundService {
         Refund r = repository.lockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu hoàn tiền id = " + id));
         if (r.getStatus() == RefundStatus.PENDING) {
-            Payment payment = paymentRepository.lockById(r.getPayment().getId()).orElseThrow();
+            Payment payment = paymentRepository.lockById(r.getPayment().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch"));
             r.setStatus(RefundStatus.COMPLETED);
             r.setCompletedAt(LocalDateTime.now());
             repository.flush();
             markRefundedIfDone(payment);
+            log.info("Hoàn tiền xong id={} paymentId={} paymentStatus={}", id, payment.getId(), payment.getStatus());
         }
         return RefundResponse.from(r);
     }

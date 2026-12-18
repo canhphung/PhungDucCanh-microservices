@@ -4,6 +4,8 @@ import com.phcanh.paymentservice.entity.Payment;
 import com.phcanh.paymentservice.entity.PaymentMethod;
 import com.phcanh.paymentservice.entity.PaymentStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,16 +19,20 @@ import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
+    // q, from, to luôn khác null (service thay bằng "" / mốc rất xa): Postgres không đoán được kiểu tham số null
     @Query("""
             select p from Payment p
             where (:orderId is null or p.orderId = :orderId)
               and (:customerId is null or p.customerId = :customerId)
               and (:status is null or p.status = :status)
               and (:method is null or p.method = :method)
-            order by p.createdAt desc, p.id desc
+              and upper(p.transactionCode) like concat(:q, '%')
+              and p.createdAt >= :from and p.createdAt < :to
             """)
-    List<Payment> search(@Param("orderId") Long orderId, @Param("customerId") Long customerId,
-                         @Param("status") PaymentStatus status, @Param("method") PaymentMethod method);
+    Page<Payment> search(@Param("orderId") Long orderId, @Param("customerId") Long customerId,
+                         @Param("status") PaymentStatus status, @Param("method") PaymentMethod method,
+                         @Param("q") String q, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                         Pageable pageable);
 
     boolean existsByOrderIdAndStatusIn(Long orderId, Collection<PaymentStatus> statuses);
 
