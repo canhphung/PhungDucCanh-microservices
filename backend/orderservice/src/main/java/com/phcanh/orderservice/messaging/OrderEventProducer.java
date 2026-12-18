@@ -77,8 +77,8 @@ public class OrderEventProducer {
                 return;
             }
             // RabbitMQ không kết nối được: gọi thẳng Inventory (đồng bộ) để hàng không bị giữ mãi.
-            // shortcut: cả RabbitMQ và Inventory cùng lỗi thì đơn hủy: bấm hủy lại; đơn giao: gọi tay
-            // POST /api/reservations/ORDER/{id}/commit bên Inventory. Dùng Outbox table nếu cần chắc chắn
+            // shortcut: cả RabbitMQ và Inventory cùng lỗi thì đơn hủy: bấm hủy lại; đơn giao: chuyển COMPLETED sẽ
+            // gọi lại commit đồng bộ. Dùng Outbox table nếu cần chắc chắn
             log.warn("Không gửi được RabbitMQ ({}), gọi Inventory qua REST", brokerDown.getMessage());
             try {
                 if ("SHIPPING".equals(event.eventType())) inventoryClient.commit(event.orderId());

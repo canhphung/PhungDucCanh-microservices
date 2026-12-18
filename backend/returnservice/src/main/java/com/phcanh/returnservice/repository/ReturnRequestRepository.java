@@ -3,10 +3,12 @@ package com.phcanh.returnservice.repository;
 import com.phcanh.returnservice.entity.ReturnRequest;
 import com.phcanh.returnservice.entity.ReturnStatus;
 import com.phcanh.returnservice.entity.ReturnType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,6 +21,12 @@ public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Lo
 
     @EntityGraph(attributePaths = "items")
     Optional<ReturnRequest> findWithItemsById(Long id);
+
+    // SELECT ... FOR UPDATE (không fetch join: Postgres không khóa được phía nullable của left join), items nạp lười.
+    // Khách hủy / admin nhận hàng / từ chối cùng lúc thì chạy lần lượt, thao tác sau thấy trạng thái mới
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from ReturnRequest r where r.id = :id")
+    Optional<ReturnRequest> lockById(@Param("id") Long id);
 
     // Khóa theo đơn tới hết transaction: 2 yêu cầu tạo cùng lúc cho một đơn phải chạy lần lượt
     @Query(value = "select cast(pg_advisory_xact_lock(:orderId) as text)", nativeQuery = true)

@@ -52,9 +52,12 @@ public class ReviewService {
             throw new ConflictException("Bạn đã đánh giá mẫu giày này");
         }
         // Order down => ResourceAccessException => 503, không lưu đánh giá
-        if (!orderClient.hasPurchased(data.customerId(), productId)) {
-            log.warn("Từ chối đánh giá: khách id={} chưa nhận mẫu giày id={}", data.customerId(), productId);
-            throw new BadRequestException("Bạn chỉ có thể đánh giá giày đã nhận hàng");
+        // Có chọn size: size hiện công khai trong đánh giá nên phải là biến thể khách đã nhận
+        if (!orderClient.hasPurchased(data.customerId(), productId, variant != null ? variant.getId() : null)) {
+            log.warn("Từ chối đánh giá: khách id={} chưa nhận mẫu giày id={} (variant {})", data.customerId(), productId,
+                    variant != null ? variant.getId() : null);
+            throw new BadRequestException(variant != null ? "Bạn chỉ có thể chọn size đã nhận hàng của mẫu giày này"
+                    : "Bạn chỉ có thể đánh giá giày đã nhận hàng");
         }
 
         Review review = new Review();

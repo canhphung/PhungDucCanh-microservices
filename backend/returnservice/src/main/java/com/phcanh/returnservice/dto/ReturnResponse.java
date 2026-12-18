@@ -11,7 +11,7 @@ import java.util.List;
 
 public record ReturnResponse(Long id, Long customerId, Long orderId, ReturnType type, ReturnStatus status,
                              String reason, String adminNote, BigDecimal refundAmount, LocalDateTime createdAt,
-                             LocalDateTime receivedAt, LocalDateTime processedAt, List<Item> items) {
+                             LocalDateTime receivedAt, LocalDateTime processedAt, boolean orderNotified, List<Item> items) {
 
     public record Item(Long id, Long orderItemId, Long productId, Long variantId, String productName,
                        String size, String color, BigDecimal unitPrice, Integer quantity,
@@ -26,6 +26,6 @@ public record ReturnResponse(Long id, Long customerId, Long orderId, ReturnType 
     public static ReturnResponse from(ReturnRequest r) {
         return new ReturnResponse(r.getId(), r.getCustomerId(), r.getOrderId(), r.getType(), r.getStatus(),
                 r.getReason(), r.getAdminNote(), r.getRefundAmount(), r.getCreatedAt(), r.getReceivedAt(),
-                r.getProcessedAt(), r.getItems().stream().map(Item::from).toList());
+                r.getProcessedAt(), r.isOrderNotified(), r.getItems().stream().map(Item::from).toList());
     }
 }

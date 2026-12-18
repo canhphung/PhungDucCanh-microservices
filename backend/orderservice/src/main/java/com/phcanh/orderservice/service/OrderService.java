@@ -368,7 +368,8 @@ public class OrderService {
 
     /**
      * Admin đổi trạng thái theo đúng thứ tự PENDING -> CONFIRMED -> SHIPPING -> COMPLETED.
-     * Sang SHIPPING thì Inventory xuất kho phần đang giữ; Inventory lỗi thì giữ nguyên trạng thái.
+     * Sang SHIPPING thì Inventory xuất kho phần đang giữ (bất đồng bộ); sang COMPLETED thì gọi lại commit đồng bộ,
+     * Inventory/Payment lỗi thì giữ nguyên trạng thái.
      */
     @Transactional
     public OrderResponse updateStatus(Long id, OrderStatus status) {
@@ -385,7 +386,7 @@ public class OrderService {
         }
         if (status == OrderStatus.COMPLETED && cod) {
             // Giao xong = đã thu tiền: Payment xác nhận trước, lỗi thì giữ SHIPPING (503) để Admin thử lại.
-            // Khách chưa tạo giao dịch COD thì tạo giúp, để Return có khoản PAID mà hoàn tiền
+            // Giao dịch COD được tạo ở bước này (đơn đã SHIPPING), để Return có khoản PAID mà hoàn tiền
             List<PaymentClient.Payment> payments = paymentClient.findByOrder(order.getId());
             if (payments.stream().noneMatch(p -> "PAID".equals(p.status()) || "PENDING".equals(p.status()))) {
                 payments = List.of(paymentClient.create(order.getId(), order.getCustomerId()));
@@ -396,6 +397,9 @@ public class OrderService {
             order.setPaidAt(LocalDateTime.now());
         }
         if (status == OrderStatus.COMPLETED) {
+            // Gửi lại lệnh xuất kho (đồng bộ, idempotent): message order.shipping có thể đã vào DLQ.
+            // Inventory lỗi => ném ra, giữ SHIPPING để Admin thử lại
+            inventoryClient.commit(order.getId());
             order.setCompletedAt(LocalDateTime.now());
         }
         if (status == OrderStatus.SHIPPING) {
@@ -496,6 +500,7 @@ public class OrderService {
         OrderReturn record = new OrderReturn();
         record.setOrder(order);
         record.setReturnRequestId(request.returnRequestId());
+        record.setRefundAmount(request.refundAmount());
         returnRepository.save(record);
         log.info("Đơn #{} nhận trả hàng, returnRequest {}, trạng thái {}", id, request.returnRequestId(), order.getStatus());
         return toResponse(order);
@@ -523,9 +528,11 @@ public class OrderService {
         }
     }
 
-    public PurchaseCheckResponse purchased(Long customerId, Long productId) {
-        return new PurchaseCheckResponse(
-                repository.existsByCustomerIdAndStatusAndItems_ProductId(customerId, OrderStatus.COMPLETED, productId));
+    /** variantId != null: phải nhận đúng biến thể đó (đánh giá ghi size công khai). */
+    public PurchaseCheckResponse purchased(Long customerId, Long productId, Long variantId) {
+        return new PurchaseCheckResponse(variantId != null
+                ? repository.existsByCustomerIdAndStatusAndItems_ProductIdAndItems_VariantId(customerId, OrderStatus.COMPLETED, productId, variantId)
+                : repository.existsByCustomerIdAndStatusAndItems_ProductId(customerId, OrderStatus.COMPLETED, productId));
     }
 
     /** Lọc theo ngày: from <= thời điểm < to + 1 ngày. */
@@ -549,7 +556,7 @@ public class OrderService {
         return new OrderStatsResponse(revenue, byDay, counts, top, repository.pairsSold());
     }
 
-    // [thời điểm giao, total_amount] => doanh thu và số đơn mỗi ngày, ngày tăng dần
+    // [thời điểm giao, total_amount - đã hoàn] => doanh thu và số đơn mỗi ngày, ngày tăng dần
     static List<OrderStatsResponse.DailyRevenue> revenueByDay(List<Object[]> rows) {
         Map<LocalDate, BigDecimal> revenue = new TreeMap<>();
         Map<LocalDate, Long> count = new HashMap<>();

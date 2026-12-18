@@ -27,12 +27,14 @@ import java.util.TreeMap;
  * Giữ hàng cho đơn (ORDER) hoặc yêu cầu đổi size (RETURN):
  *   reserve: giữ đủ tất cả hoặc không giữ gì; gọi lặp cùng (referenceType, referenceId) không trừ 2 lần
  *   commit : RESERVED -> COMMITTED, trừ on_hand và reserved, ghi ORDER_OUT (đơn chuyển SHIPPING)
- *   release: RESERVED -> RELEASED, trả lại reserved (hủy đơn)
+ *   release: RESERVED -> RELEASED, trả lại reserved (hủy đơn). Chưa có gì để trả thì ghi 1 dòng đánh dấu RELEASED
+ *            để reserve đến muộn (bên gọi đã timeout và hủy) bị từ chối, không giữ hàng mồ côi
  */
 @Service
 public class ReservationService {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
+    private static final long NO_VARIANT = 0L; // variantId của dòng đánh dấu
 
     private final StockReservationRepository reservationRepository;
     private final StockRepository stockRepository;
@@ -56,8 +58,12 @@ public class ReservationService {
         Long refId = request.referenceId();
         Map<Long, Integer> wanted = StockService.merge(request.items());
 
+        reservationRepository.lockReference(lockKey(type, refId));
         List<StockReservation> existing = reservationRepository.findByReferenceTypeAndReferenceIdOrderByVariantId(type, refId);
         if (!existing.isEmpty()) {
+            if (existing.get(0).getStatus() == ReservationStatus.RELEASED) {
+                throw new ConflictException(label(type, refId) + " đã hủy giữ hàng, không giữ lại được");
+            }
             Map<Long, Integer> had = new TreeMap<>();
             existing.forEach(r -> had.put(r.getVariantId(), r.getQuantity()));
             if (!had.equals(wanted)) {
@@ -121,6 +127,18 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse release(ReferenceType type, Long refId) {
+        reservationRepository.lockReference(lockKey(type, refId));
+        if (reservationRepository.findByReferenceTypeAndReferenceIdOrderByVariantId(type, refId).isEmpty()) {
+            StockReservation marker = new StockReservation();
+            marker.setReferenceType(type);
+            marker.setReferenceId(refId);
+            marker.setVariantId(NO_VARIANT);
+            marker.setQuantity(1); // CHECK quantity > 0; không tính vào stocks.reserved
+            marker.setStatus(ReservationStatus.RELEASED);
+            reservationRepository.save(marker);
+            log.info("Trả hàng {} #{} khi chưa giữ gì: ghi đánh dấu RELEASED", type, refId);
+            return ReservationResponse.from(type, refId, List.of());
+        }
         List<StockReservation> lines = find(type, refId, true);
         ReservationStatus status = lines.get(0).getStatus();
         if (status == ReservationStatus.RELEASED) return ReservationResponse.from(type, refId, lines);
@@ -143,6 +161,11 @@ public class ReservationService {
             throw new ResourceNotFoundException("Không có hàng đang giữ cho " + type + " " + refId);
         }
         return lines;
+    }
+
+    // Trùng khóa giữa 2 tham chiếu khác nhau chỉ làm chờ nhau một chút, không sai dữ liệu
+    static long lockKey(ReferenceType type, Long refId) {
+        return refId * ReferenceType.values().length + type.ordinal();
     }
 
     private static String label(ReferenceType type, Long refId) {

@@ -86,7 +86,7 @@ public class PaymentService {
         return toResponse(find(id, customerId));
     }
 
-    /** Tạo giao dịch cho đơn PENDING (COD: cả SHIPPING); số tiền và phương thức chụp từ đơn. */
+    /** Tạo giao dịch cho đơn online PENDING, hoặc đơn COD SHIPPING; số tiền và phương thức chụp từ đơn. */
     public PaymentResponse create(PaymentRequest request) {
         OrderSummary order = orderClient.get(request.orderId());
         if (!request.customerId().equals(order.customerId())) {
@@ -95,10 +95,12 @@ public class PaymentService {
         }
         // Đơn tạo trước khi có Payment không có phương thức => coi như COD (giống bên Order)
         PaymentMethod method = order.paymentMethod() != null ? order.paymentMethod() : PaymentMethod.COD;
-        // COD khách chưa tạo giao dịch: Order tạo lúc giao xong (đơn SHIPPING) để đơn hoàn thành nào cũng có
-        // khoản thu PAID, Return mới hoàn tiền được
-        boolean codDelivering = method == PaymentMethod.COD && "SHIPPING".equals(order.status());
-        if (!"PENDING".equals(order.status()) && !codDelivering) {
+        // COD: Order tạo lúc giao xong (đơn SHIPPING, không còn hủy được) để đơn hoàn thành nào cũng có khoản thu PAID,
+        // Return mới hoàn tiền được. Không tạo lúc đặt hàng: đơn hủy sau đó sẽ để lại giao dịch PENDING mãi
+        if (method == PaymentMethod.COD && !"SHIPPING".equals(order.status())) {
+            throw new BadRequestException("Đơn thanh toán khi nhận hàng được ghi nhận thanh toán lúc giao hàng");
+        }
+        if (method != PaymentMethod.COD && !"PENDING".equals(order.status())) {
             throw new BadRequestException("Đơn hàng không còn ở trạng thái chờ thanh toán");
         }
         if (order.totalAmount() == null || order.totalAmount().signum() <= 0) {
@@ -150,6 +152,11 @@ public class PaymentService {
         switch (p.getMethod()) {
             case E_WALLET -> throw new BadRequestException("Giao dịch ví điện tử không xác nhận thủ công");
             case COD -> {
+                // Chỉ thu tiền khi đơn đang giao/đã giao; giao dịch COD cũ của đơn đã hủy không được thành PAID
+                String orderStatus = orderClient.get(p.getOrderId()).status();
+                if (p.getStatus() != PaymentStatus.PAID && !"SHIPPING".equals(orderStatus) && !"COMPLETED".equals(orderStatus)) {
+                    throw new ConflictException("Đơn hàng chưa giao hoặc đã hủy, không thể xác nhận thu tiền");
+                }
                 return save(s -> {
                     Payment locked = lock(id);
                     if (locked.getStatus() == PaymentStatus.PAID) return locked;
@@ -175,6 +182,10 @@ public class PaymentService {
             if (!"CANCELLED".equals(orderClient.get(p.getOrderId()).status())) throw notPending;
             orderCancelled = true;
             log.warn("Chuyển khoản về sau khi đơn đã hủy paymentId={} orderId={} => tạo hoàn tiền", id, p.getOrderId());
+        } catch (HttpClientErrorException.NotFound deleted) {
+            // Admin chỉ xóa được đơn đã hủy => tiền về muộn cho đơn đã xóa cũng ghi PAID và hoàn lại
+            orderCancelled = true;
+            log.warn("Chuyển khoản về sau khi đơn đã bị xóa paymentId={} orderId={} => tạo hoàn tiền", id, p.getOrderId());
         }
         boolean refund = orderCancelled;
         return save(s -> {

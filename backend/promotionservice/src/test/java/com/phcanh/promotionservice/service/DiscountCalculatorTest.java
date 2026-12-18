@@ -42,8 +42,18 @@ class DiscountCalculatorTest {
 
     @Test
     void fixedNeverExceedsEligibleAmount() {
-        var r = DiscountCalculator.calculate(voucher(DiscountType.FIXED, 500_000, null, null, null), List.of(line(1, 1, 300_000)));
+        var r = DiscountCalculator.calculate(voucher(DiscountType.FIXED, 500_000, null, 1L, null),
+                List.of(line(1, 1, 300_000), line(2, 1, 100_000)));
         assertEquals(BigDecimal.valueOf(300_000), r.discountAmount());
+    }
+
+    @Test
+    void orderAlwaysKeepsAtLeastOneDong() {
+        // Payment từ chối giao dịch 0đ => giảm 100% / giảm cố định >= tiền hàng vẫn để lại 1đ
+        var full = DiscountCalculator.calculate(voucher(DiscountType.PERCENT, 100, null, null, null), List.of(line(1, 1, 300_000)));
+        assertEquals(BigDecimal.valueOf(299_999), full.discountAmount());
+        var fixed = DiscountCalculator.calculate(voucher(DiscountType.FIXED, 500_000, null, null, null), List.of(line(1, 1, 300_000)));
+        assertEquals(BigDecimal.valueOf(299_999), fixed.discountAmount());
     }
 
     @Test

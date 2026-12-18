@@ -1,5 +1,6 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.client.InventoryClient;
 import com.phcanh.productservice.dto.ImageRequest;
 import com.phcanh.productservice.dto.ProductRequest;
 import com.phcanh.productservice.dto.ProductResponse;
@@ -7,6 +8,7 @@ import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
 import com.phcanh.productservice.entity.ProductImage;
 import com.phcanh.productservice.exception.BadRequestException;
+import com.phcanh.productservice.exception.ConflictException;
 import com.phcanh.productservice.exception.ResourceNotFoundException;
 import com.phcanh.productservice.repository.ProductImageRepository;
 import com.phcanh.productservice.repository.ProductRepository;
@@ -32,12 +34,15 @@ public class ProductService {
     private final CategoryService categoryService;
     private final BrandService brandService;
     private final ReviewRepository reviewRepository;
+    private final InventoryClient inventoryClient;
 
     public ProductService(ProductRepository repository,
                           ProductImageRepository imageRepository,
                           CategoryService categoryService,
                           BrandService brandService,
-                          ReviewRepository reviewRepository) {
+                          ReviewRepository reviewRepository,
+                          InventoryClient inventoryClient) {
+        this.inventoryClient = inventoryClient;
         this.repository = repository;
         this.imageRepository = imageRepository;
         this.categoryService = categoryService;
@@ -107,6 +112,9 @@ public class ProductService {
     @Transactional
     public void delete(Long id) {
         Product product = findEntity(id);
+        if (inventoryClient.hasStockForProduct(id)) {
+            throw new ConflictException("Mẫu giày đã có tồn kho hoặc đơn hàng, không thể xóa. Hãy ngừng bán thay vì xóa");
+        }
         repository.delete(product); // cascade = ALL => ảnh và biến thể bị xóa theo
         log.info("Xóa mẫu giày id={} cùng {} biến thể", id, product.getVariants().size());
     }

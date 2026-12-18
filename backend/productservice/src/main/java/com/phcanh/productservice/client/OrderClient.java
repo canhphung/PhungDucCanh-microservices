@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.util.Optional;
+
 /**
  * Gọi API của Order Service. Lỗi 4xx/5xx và lỗi kết nối được ném ra,
  * GlobalExceptionHandler chuyển thành HTTP Status phù hợp (Order down => 503).
@@ -21,12 +23,13 @@ public class OrderClient {
         this.restClient = builder.baseUrl(url).build();
     }
 
-    // Khách đã nhận (đơn COMPLETED) mẫu giày này chưa
-    public boolean hasPurchased(Long customerId, Long productId) {
+    // Khách đã nhận (đơn COMPLETED) mẫu giày này chưa; variantId != null thì phải đúng biến thể đó
+    public boolean hasPurchased(Long customerId, Long productId, Long variantId) {
         PurchaseCheckResponse res = restClient.get()
                 .uri(b -> b.path("/api/orders/purchased")
                         .queryParam("customerId", customerId)
                         .queryParam("productId", productId)
+                        .queryParamIfPresent("variantId", Optional.ofNullable(variantId))
                         .build())
                 .retrieve()
                 .body(PurchaseCheckResponse.class);

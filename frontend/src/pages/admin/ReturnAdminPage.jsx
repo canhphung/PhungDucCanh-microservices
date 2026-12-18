@@ -27,8 +27,6 @@ export default function ReturnAdminPage() {
   const requests = data?.content;
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  // Duyệt trả 502 = tiền và kho đã xong nhưng chưa báo được Order; response không có cờ order_notified nên nhớ ở đây để hiện "Duyệt lại"
-  const [retryIds, setRetryIds] = useState(new Set());
   const [rejecting, setRejecting] = useState(null);
   const [note, setNote] = useState("");
   const [rejectError, setRejectError] = useState(null);
@@ -49,10 +47,8 @@ export default function ReturnAdminPage() {
       await action();
       setError(null);
       setNotice(text);
-      setRetryIds((s) => { const n = new Set(s); n.delete(id); return n; });
     } catch (err) {
       setError(getApiError(err));
-      if (err.response?.status === 502) setRetryIds((s) => new Set(s).add(id));
     } finally {
       setBusyId(null);
     }
@@ -150,7 +146,8 @@ export default function ReturnAdminPage() {
                     {r.status === "PENDING" && (
                       <Button size="sm" disabled={busyId === r.id} onClick={() => run(r.id, () => returnService.receive(r.id), `Đã ghi nhận nhận hàng yêu cầu #${r.id}`)}>Đã nhận hàng</Button>
                     )}
-                    {(r.status === "RECEIVED" || (r.status === "APPROVED" && retryIds.has(r.id))) && (
+                    {/* APPROVED + chưa báo được Order (502 lúc duyệt): tiền và kho đã xong, bấm lại chỉ chạy bước báo Order */}
+                    {(r.status === "RECEIVED" || (r.status === "APPROVED" && r.type === "RETURN" && !r.orderNotified)) && (
                       <Button size="sm" disabled={busyId === r.id} onClick={() => approve(r)}>{r.status === "APPROVED" ? "Duyệt lại" : "Duyệt"}</Button>
                     )}
                     {(r.status === "PENDING" || r.status === "RECEIVED") && (

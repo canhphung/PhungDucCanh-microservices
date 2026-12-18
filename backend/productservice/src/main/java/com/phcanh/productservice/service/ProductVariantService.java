@@ -1,5 +1,6 @@
 package com.phcanh.productservice.service;
 
+import com.phcanh.productservice.client.InventoryClient;
 import com.phcanh.productservice.dto.VariantRequest;
 import com.phcanh.productservice.dto.VariantResponse;
 import com.phcanh.productservice.entity.Product;
@@ -23,11 +24,13 @@ public class ProductVariantService {
 
     private final ProductVariantRepository repository;
     private final ProductService productService;
+    private final InventoryClient inventoryClient;
 
     public ProductVariantService(ProductVariantRepository repository,
-                                 ProductService productService) {
+                                 ProductService productService, InventoryClient inventoryClient) {
         this.repository = repository;
         this.productService = productService;
+        this.inventoryClient = inventoryClient;
     }
 
     /** Danh sách biến thể của 1 mẫu giày. */
@@ -96,6 +99,10 @@ public class ProductVariantService {
         if (changedSizeOrColor && repository.existsByProductIdAndSizeAndColor(productId, size, color)) {
             throw new ConflictException("Mẫu giày đã có size " + size + " màu " + color);
         }
+        // Kho, đơn hàng, đổi trả đã chụp size/màu/SKU cũ: đổi ở đây sẽ làm sai các bản chụp đó
+        if ((changedSizeOrColor || !variant.getSku().equals(sku)) && inventoryClient.hasStock(variantId)) {
+            throw new ConflictException("Biến thể đã có tồn kho, không thể đổi size/màu/SKU. Hãy tạo biến thể mới và ngừng bán biến thể này");
+        }
 
         copyFields(variant, data);
         ProductVariant saved = repository.save(variant);
@@ -104,7 +111,11 @@ public class ProductVariantService {
     }
 
     public void delete(Long productId, Long variantId) {
-        repository.delete(getOfProduct(productId, variantId));
+        ProductVariant variant = getOfProduct(productId, variantId);
+        if (inventoryClient.hasStock(variantId)) {
+            throw new ConflictException("Biến thể đã có tồn kho hoặc đơn hàng, không thể xóa. Hãy ngừng bán (tắt Đang bán) thay vì xóa");
+        }
+        repository.delete(variant);
         log.info("Xóa biến thể id={} của mẫu giày id={}", variantId, productId);
     }
 

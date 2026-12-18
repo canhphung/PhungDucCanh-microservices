@@ -44,7 +44,7 @@ import java.util.List;
  *   PATCH  /api/orders/{id}/status?status=...     => đổi trạng thái
  *   DELETE /api/orders/{id}                       => xóa đơn
  *   POST   /api/orders/{id}/returns               => (nội bộ) Return báo đã trả hàng
- *   GET    /api/orders/purchased?customerId=&productId= => (nội bộ) khách đã nhận mẫu giày này chưa
+ *   GET    /api/orders/purchased?customerId=&productId=&variantId= => (nội bộ) khách đã nhận mẫu giày (đúng biến thể) này chưa
  *   GET    /api/orders/stats?from=&to=            => thống kê doanh thu (Admin)
  *   GET    /api/orders/top-products?limit=        => mẫu giày bán chạy
  */
@@ -76,8 +76,9 @@ public class OrderController {
     // Path cố định khai báo riêng, không bị hiểu nhầm là /{id}
     @GetMapping("/purchased")
     public PurchaseCheckResponse purchased(@RequestParam @Positive(message = "customerId không hợp lệ") Long customerId,
-                                           @RequestParam @Positive(message = "productId không hợp lệ") Long productId) {
-        return service.purchased(customerId, productId);
+                                           @RequestParam @Positive(message = "productId không hợp lệ") Long productId,
+                                           @RequestParam(required = false) @Positive(message = "variantId không hợp lệ") Long variantId) {
+        return service.purchased(customerId, productId, variantId);
     }
 
     @GetMapping("/stats")

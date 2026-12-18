@@ -172,7 +172,7 @@ public class ReturnService {
 
     @Transactional
     public ReturnResponse receive(Long id) {
-        ReturnRequest r = find(id, null);
+        ReturnRequest r = lock(id, null);
         requireStatus(r, ReturnStatus.PENDING);
         r.setStatus(ReturnStatus.RECEIVED);
         r.setReceivedAt(LocalDateTime.now());
@@ -183,7 +183,7 @@ public class ReturnService {
     /** Khách hủy khi còn PENDING; EXCHANGE thì trả size mới đang giữ (lỗi => giữ PENDING, 503). */
     @Transactional
     public ReturnResponse cancel(Long id, Long customerId) {
-        ReturnRequest r = find(id, customerId);
+        ReturnRequest r = lock(id, customerId);
         requireStatus(r, ReturnStatus.PENDING);
         if (r.getType() == ReturnType.EXCHANGE) inventoryClient.release(id);
         r.setStatus(ReturnStatus.CANCELLED);
@@ -198,7 +198,7 @@ public class ReturnService {
         if (adminNote == null || adminNote.isBlank()) {
             throw new BadRequestException("Vui lòng nhập lý do từ chối");
         }
-        ReturnRequest r = find(id, null);
+        ReturnRequest r = lock(id, null);
         requireStatus(r, ReturnStatus.PENDING, ReturnStatus.RECEIVED);
         // Duyệt dở (đã hoàn tiền hoặc đã nhập kho) thì chỉ được bấm duyệt lại cho xong, không từ chối nữa
         if (r.getRefundId() != null || r.isRestocked()) {
@@ -287,6 +287,13 @@ public class ReturnService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu"));
     }
 
+    // Dùng trong @Transactional: khóa dòng tới hết transaction
+    private ReturnRequest lock(Long id, Long customerId) {
+        return repository.lockById(id)
+                .filter(r -> customerId == null || customerId.equals(r.getCustomerId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu"));
+    }
+
     private static void requireStatus(ReturnRequest r, ReturnStatus... allowed) {
         for (ReturnStatus s : allowed) if (r.getStatus() == s) return;
         throw new ConflictException("Yêu cầu ở trạng thái " + r.getStatus() + ", không thể thực hiện thao tác này");
@@ -320,7 +327,7 @@ public class ReturnService {
     private ReturnRequest notifyOrder(ReturnRequest r) {
         try {
             orderClient.returns(r.getOrderId(), r.getId(), r.getItems().stream()
-                    .map(i -> new OrderClient.Line(i.getOrderItemId(), i.getQuantity())).toList());
+                    .map(i -> new OrderClient.Line(i.getOrderItemId(), i.getQuantity())).toList(), r.getRefundAmount());
         } catch (RestClientException e) {
             log.warn("Báo Order thất bại, returnRequestId={}, orderId={}", r.getId(), r.getOrderId(), e);
             throw new BadGatewayException("Đã duyệt, chưa cập nhật được đơn hàng, vui lòng bấm duyệt lại");

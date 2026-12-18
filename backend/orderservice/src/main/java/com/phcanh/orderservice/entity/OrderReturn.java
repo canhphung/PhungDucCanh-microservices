@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -38,6 +39,10 @@ public class OrderReturn {
     // Id yêu cầu bên Return Service, không FK
     @Column(name = "return_request_id", nullable = false, unique = true)
     private Long returnRequestId;
+
+    // Số tiền đã hoàn cho lần trả này, trừ khỏi doanh thu. Null: dòng cũ trước khi có cột
+    @Column(name = "refund_amount", precision = 15, scale = 2)
+    private BigDecimal refundAmount;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

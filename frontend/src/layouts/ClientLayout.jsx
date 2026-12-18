@@ -1,6 +1,5 @@
 import { Outlet } from "react-router-dom";
 import Header from "../components/Header";
-import Footer from "../components/Footer";
 
 export default function ClientLayout() {
   return (
@@ -9,7 +8,6 @@ export default function ClientLayout() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <Outlet />
       </main>
-      <Footer />
     </div>
   );
 }

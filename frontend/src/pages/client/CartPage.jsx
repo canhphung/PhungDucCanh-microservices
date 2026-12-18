@@ -7,7 +7,6 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { orderService } from "../../services/orderService";
 import { productService } from "../../services/productService";
 import { promotionService } from "../../services/promotionService";
-import { paymentService } from "../../services/paymentService";
 import { PAYMENT_METHOD } from "../../utils/payment";
 import { formatPrice } from "../../utils/format";
 import { customerService } from "../../services/customerService";
@@ -84,9 +83,8 @@ export default function CartPage() {
 
     try {
       setLoading(true);
+      // COD không tạo giao dịch lúc đặt: Order tạo và xác nhận khi đơn giao xong
       const result = await orderService.create(orderData);
-      // COD: tạo giao dịch chờ thu tiền ngay; lỗi cũng không sao, Order bỏ qua bước xác nhận khi chưa có giao dịch
-      if (paymentMethod === "COD") await paymentService.create(result.id, customerId).catch(() => {});
       clear();
       navigate("/order-success", { state: { order: result } });
     } catch (err) {

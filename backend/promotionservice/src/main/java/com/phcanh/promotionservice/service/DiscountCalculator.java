@@ -36,8 +36,10 @@ public final class DiscountCalculator {
         } else {
             discount = v.getDiscountValue();
         }
-        // Làm tròn xuống tới đồng, không bao giờ giảm quá tiền hàng đủ điều kiện
-        discount = discount.min(eligible).setScale(0, RoundingMode.DOWN);
+        // Làm tròn xuống tới đồng, không bao giờ giảm quá tiền hàng đủ điều kiện.
+        // Đơn luôn còn ít nhất 1đ: Payment từ chối giao dịch 0đ nên đơn 0đ không thanh toán/hoàn thành được
+        discount = discount.min(eligible).min(order.subtract(BigDecimal.ONE).max(BigDecimal.ZERO))
+                .setScale(0, RoundingMode.DOWN);
         return new Result(order, eligible, discount);
     }
 }

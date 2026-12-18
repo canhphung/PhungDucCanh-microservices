@@ -45,11 +45,15 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     // Khách đã nhận (COMPLETED) đơn có mẫu giày này chưa (Product kiểm tra trước khi cho đánh giá)
     boolean existsByCustomerIdAndStatusAndItems_ProductId(Long customerId, OrderStatus status, Long productId);
 
+    boolean existsByCustomerIdAndStatusAndItems_ProductIdAndItems_VariantId(Long customerId, OrderStatus status,
+                                                                           Long productId, Long variantId);
+
     // Mốc giao thành công: đơn COMPLETED cũ (trước khi có completed_at) lấy paid_at, rồi created_at
     String DONE_AT = "coalesce(o.completedAt, o.paidAt, o.createdAt)";
 
-    // [ngày giờ giao, total_amount] của đơn COMPLETED trong khoảng
-    @Query("select " + DONE_AT + ", o.totalAmount from Order o"
+    // [ngày giờ giao, total_amount - tiền đã hoàn khi trả một phần] của đơn COMPLETED trong khoảng
+    @Query("select " + DONE_AT + ", o.totalAmount - coalesce((select sum(r.refundAmount) from OrderReturn r where r.order = o), 0)"
+            + " from Order o"
             + " where o.status = com.phcanh.orderservice.entity.OrderStatus.COMPLETED"
             + " and " + DONE_AT + " >= :from and " + DONE_AT + " < :to")
     List<Object[]> completedRevenue(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
