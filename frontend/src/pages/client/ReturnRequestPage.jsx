@@ -10,7 +10,7 @@ import { orderService } from "../../services/orderService";
 import { productService } from "../../services/productService";
 import { inventoryService } from "../../services/inventoryService";
 import { returnService } from "../../services/returnService";
-import { CUSTOMER_ID } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import { RETURN_DAYS, RETURN_TYPE, canRequestReturn } from "../../utils/returnStatus";
 import { formatPrice } from "../../utils/format";
 import { getApiError } from "../../components/ApiError";
@@ -23,12 +23,12 @@ const BackLink = () => (
 );
 
 // Đọc đơn, các yêu cầu cũ của đơn, biến thể của từng mẫu (để đổi size) và tồn kho các size đó
-async function loadData(orderId) {
+async function loadData(orderId, customerId) {
   const [order, requests] = await Promise.all([
     orderService.getById(orderId),
-    returnService.getAll({ customerId: CUSTOMER_ID, orderId }),
+    returnService.getAll({ customerId, orderId }),
   ]);
-  if (order.customerId !== CUSTOMER_ID) throw Object.assign(new Error(), { response: { data: { message: "Không tìm thấy đơn hàng" } } });
+  if (order.customerId !== customerId) throw Object.assign(new Error(), { response: { data: { message: "Không tìm thấy đơn hàng" } } });
 
   // Yêu cầu chưa bị từ chối/hủy vẫn chiếm số lượng (Return kiểm tra cùng quy tắc)
   const used = {};
@@ -65,12 +65,13 @@ export default function ReturnRequestPage() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
+  const customerId = useAuth().user.id;
 
   useEffect(() => {
     let stale = false;
-    loadData(orderId).then((d) => !stale && setData(d)).catch((e) => !stale && setError(getApiError(e)));
+    loadData(orderId, customerId).then((d) => !stale && setData(d)).catch((e) => !stale && setError(getApiError(e)));
     return () => { stale = true; };
-  }, [orderId]);
+  }, [orderId, customerId]);
 
   if (!data) {
     return <><BackLink />{error ? <ErrorAlert error={error} /> : <p className="text-muted-foreground">Đang tải...</p>}</>;
@@ -128,7 +129,7 @@ export default function ReturnRequestPage() {
     setBusy(true);
     try {
       const result = await returnService.create({
-        customerId: CUSTOMER_ID,
+        customerId,
         orderId,
         type,
         reason: reason.trim(),

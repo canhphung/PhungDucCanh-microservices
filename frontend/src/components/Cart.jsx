@@ -37,7 +37,7 @@ export default function Cart() {
                   className="w-20"
                   type="number"
                   min="1"
-                  max={i.stock}
+                  max={Math.min(i.stock ?? 100, 100)}
                   value={i.quantity}
                   aria-label={`Số lượng ${i.productName} size ${i.size}`}
                   onChange={(e) => updateQuantity(i.variantId, e.target.value)}

@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Nhận sự kiện đặt hàng / giao hàng / hủy đơn từ Order và gửi email thông báo cho khách.
+ * Nhận sự kiện đặt hàng / giao hàng / hủy đơn / nhắc thanh toán từ Order và gửi email thông báo cho khách.
  * Customer giữ thông tin liên hệ nên Order chỉ gửi customerId, không gửi email/SĐT qua RabbitMQ.
  */
 @Component

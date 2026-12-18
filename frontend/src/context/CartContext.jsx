@@ -1,13 +1,21 @@
-import { createContext, useContext, useEffect, useState } from "react";
-
-// shortcut: chưa có đăng nhập và Customer Service nên dùng khách hàng cố định; đổi khi làm đăng nhập
-export const CUSTOMER_ID = 1;
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useAuth } from "./AuthContext";
 
 const CartContext = createContext(null);
+const MAX_QTY = 100; // Order nhận tối đa 100 đôi mỗi dòng
 
 /** Giỏ hàng dùng chung cho các trang Client, lưu localStorage để tải lại trang không mất. */
 export function CartProvider({ children }) {
   const [items, setItems] = useState(() => JSON.parse(localStorage.getItem("cart") || "[]"));
+
+  // Đăng xuất thì xóa giỏ, để người đăng nhập sau trên cùng máy không thấy/đặt giỏ của người trước.
+  // Khách chưa đăng nhập rồi đăng nhập thì vẫn giữ giỏ.
+  const { user } = useAuth();
+  const prevUserId = useRef(user?.id);
+  useEffect(() => {
+    if (prevUserId.current != null && user == null) setItems([]);
+    prevUserId.current = user?.id;
+  }, [user]);
 
   useEffect(() => {
     localStorage.setItem("cart", JSON.stringify(items));
@@ -15,7 +23,7 @@ export function CartProvider({ children }) {
 
   // Cùng biến thể thì cộng dồn, không vượt số còn bán (stock = null: chưa biết, để Order kiểm tra khi đặt)
   function add(product, variant, quantity, stock) {
-    const cap = (n) => (stock == null ? n : Math.min(n, stock));
+    const cap = (n) => Math.min(n, stock ?? MAX_QTY, MAX_QTY);
     setItems((list) => {
       const existing = list.find((i) => i.variantId === variant.id);
       if (existing) {
@@ -38,7 +46,7 @@ export function CartProvider({ children }) {
 
   function updateQuantity(variantId, value) {
     setItems((list) => list.map((i) => i.variantId === variantId
-      ? { ...i, quantity: Math.max(1, i.stock == null ? Number(value) || 1 : Math.min(Number(value) || 1, i.stock)) }
+      ? { ...i, quantity: Math.max(1, Math.min(Number(value) || 1, i.stock ?? MAX_QTY, MAX_QTY)) }
       : i));
   }
 

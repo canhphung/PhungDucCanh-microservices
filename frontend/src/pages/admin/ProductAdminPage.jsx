@@ -16,24 +16,28 @@ import { formatPrice } from "../../utils/format";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import StatusChip from "../../components/admin/StatusChip";
 
 const EMPTY = { name: "", description: "", price: "", active: true, categoryId: "", brandId: "" };
 
 export default function ProductAdminPage() {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(null);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
 
-  const load = () => productService.getAll().then(setProducts).catch((e) => setError(getApiError(e)));
+  const load = () => productService.getAll().then(setProducts).catch((e) => { setProducts((l) => l ?? []); setError(getApiError(e)); });
 
   useEffect(() => {
     load();
-    categoryService.getAll().then(setCategories);
-    brandService.getAll().then(setBrands);
+    // Lỗi thì dropdown trống, vẫn lưu được mẫu không có loại/thương hiệu
+    categoryService.getAll().then(setCategories).catch(() => {});
+    brandService.getAll().then(setBrands).catch(() => {});
   }, []);
 
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value });
@@ -55,6 +59,7 @@ export default function ProductAdminPage() {
       brandId: p.brandId ?? "",
     });
     setError(null);
+    setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" }); // form nằm đầu trang
   }
 
@@ -67,21 +72,28 @@ export default function ProductAdminPage() {
       categoryId: form.categoryId || null,
       brandId: form.brandId || null,
     };
+    setSaving(true);
+    setNotice("");
     try {
       if (editingId) await productService.update(editingId, data);
       else await productService.create(data);
       reset();
+      setNotice(editingId ? "Đã lưu mẫu giày" : "Đã thêm mẫu giày");
       load();
     } catch (err) {
       setError(getApiError(err));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleDelete(p) {
     if (!confirm(`Xóa "${p.name}"? Ảnh và biến thể cũng bị xóa.`)) return;
+    setNotice("");
     try {
       await productService.remove(p.id);
       setError(null);
+      setNotice(`Đã xóa "${p.name}"`);
       load();
     } catch (err) {
       setError(getApiError(err));
@@ -97,8 +109,8 @@ export default function ProductAdminPage() {
         <CardContent>
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Tên"><Input value={form.name} onChange={set("name")} /></Field>
-              <Field label="Giá gốc (VNĐ)"><Input type="number" min="1" value={form.price} onChange={set("price")} /></Field>
+              <Field label="Tên"><Input value={form.name} maxLength={200} required onChange={set("name")} /></Field>
+              <Field label="Giá gốc (VNĐ)"><Input type="number" min="1" max="9999999999999" value={form.price} required onChange={set("price")} /></Field>
               <Field label="Loại giày">
                 <NativeSelect className="w-full" value={form.categoryId} onChange={set("categoryId")}>
                   <NativeSelectOption value="">Không chọn</NativeSelectOption>
@@ -112,14 +124,15 @@ export default function ProductAdminPage() {
                 </NativeSelect>
               </Field>
             </div>
-            <Field label="Mô tả"><Input value={form.description} onChange={set("description")} /></Field>
+            <Field label="Mô tả"><Input value={form.description} maxLength={5000} onChange={set("description")} /></Field>
             <Label className="w-fit">
               <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
               Đang kinh doanh
             </Label>
             <ErrorAlert error={error} />
+            <Saved text={notice} />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit">{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
+              <Button type="submit" disabled={saving}>{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
               {editingId && <Button type="button" variant="outline" onClick={reset}><X />Hủy</Button>}
             </div>
           </form>
@@ -136,7 +149,7 @@ export default function ProductAdminPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {products.map((p) => (
+            {products?.map((p) => (
               <TableRow key={p.id}>
                 <TableCell className="tabular-nums max-sm:hidden">{p.id}</TableCell>
                 <TableCell className="font-medium">{p.name}</TableCell>
@@ -156,7 +169,8 @@ export default function ProductAdminPage() {
             ))}
           </TableBody>
         </Table>
-        {products.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có mẫu giày nào. Thêm mẫu đầu tiên bằng form phía trên.</p>}
+        {!products && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải mẫu giày…</p>}
+        {products?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có mẫu giày nào. Thêm mẫu đầu tiên bằng form phía trên.</p>}
       </Card>
     </>
   );

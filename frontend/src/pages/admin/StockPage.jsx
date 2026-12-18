@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, History } from "lucide-react";
+import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,6 +14,7 @@ import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import Pagination from "../../components/admin/Pagination";
 import SizeTag from "../../components/admin/SizeTag";
 import StatusChip from "../../components/admin/StatusChip";
@@ -127,10 +128,10 @@ export default function StockPage() {
                 </NativeSelect>
               </Field>
               <Field label={action.amount}>
-                <Input type="number" min={form.action === "threshold" ? 0 : 1} value={form.amount} onChange={set("amount")} />
+                <Input type="number" min={form.action === "threshold" ? 0 : 1} step="1" value={form.amount} required onChange={set("amount")} />
               </Field>
             </div>
-            {action.note && <Field label={action.note}><Input value={form.note} onChange={set("note")} maxLength={255} /></Field>}
+            {action.note && <Field label={action.note}><Input value={form.note} onChange={set("note")} maxLength={255} required={form.action === "export"} /></Field>}
             {form.variantId && (
               <p className="text-sm text-muted-foreground tabular-nums">
                 {current
@@ -140,8 +141,8 @@ export default function StockPage() {
             )}
             <ErrorAlert error={error} />
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={!form.variantId || form.amount === "" || submitting}>{action.label.split(" (")[0]}</Button>
-              {saved && <p className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check className="size-4" />Đã lưu</p>}
+              <Button type="submit" disabled={!form.variantId || form.amount === "" || submitting}>{submitting ? "Đang lưu..." : action.label.split(" (")[0]}</Button>
+              {saved && <Saved text="Đã lưu" />}
             </div>
           </form>
         </CardContent>

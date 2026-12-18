@@ -13,7 +13,7 @@ const SORTS = { newest: "Mới nhất", price_asc: "Giá tăng", price_desc: "Gi
 const EMPTY = { keyword: "", categoryId: "", brandId: "", size: "", color: "", minPrice: "", maxPrice: "", sort: "newest" };
 
 export default function ProductListPage() {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(null);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [sold, setSold] = useState(null); // { productId: sold }, chỉ tải khi chọn "Bán chạy"
@@ -45,7 +45,7 @@ export default function ProductListPage() {
   }, [filter.sort, sold]);
 
   const shown = filter.sort === "best" && sold
-    ? [...products].sort((a, b) => (sold[b.id] ?? 0) - (sold[a.id] ?? 0))
+    ? [...(products ?? [])].sort((a, b) => (sold[b.id] ?? 0) - (sold[a.id] ?? 0))
     : products;
   const set = (key) => (e) => setFilter({ ...filter, [key]: e.target.value });
 
@@ -94,9 +94,10 @@ export default function ProductListPage() {
 
       <ErrorAlert error={error && { message: error }} className="mb-6" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {shown.map((p) => <ProductCard key={p.id} product={p} />)}
+        {shown?.map((p) => <ProductCard key={p.id} product={p} />)}
       </div>
-      {!error && products.length === 0 && <p className="text-muted-foreground">Không tìm thấy sản phẩm.</p>}
+      {!error && !products && <p className="text-muted-foreground">Đang tải sản phẩm...</p>}
+      {!error && products?.length === 0 && <p className="text-muted-foreground">Không tìm thấy sản phẩm.</p>}
     </>
   );
 }

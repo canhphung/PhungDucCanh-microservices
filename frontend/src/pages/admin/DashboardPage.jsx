@@ -13,6 +13,7 @@ import { formatPrice } from "../../utils/format";
 import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import SizeTag from "../../components/admin/SizeTag";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -72,6 +73,8 @@ export default function DashboardPage() {
   const [productError, setProductError] = useState(null);
   const [orderError, setOrderError] = useState(null);
   const [confirmError, setConfirmError] = useState(null);
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [confirmed, setConfirmed] = useState("");
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState(null);
   const [returnStats, setReturnStats] = useState(null);
@@ -90,12 +93,17 @@ export default function DashboardPage() {
   }, [end]);
 
   async function confirmOrder(id) {
+    setConfirmingId(id);
+    setConfirmed("");
     try {
       await orderService.updateStatus(id, "CONFIRMED");
       setConfirmError(null);
+      setConfirmed(`Đã xác nhận đơn #${id}`);
       loadOrders();
     } catch (err) {
       setConfirmError(getApiError(err));
+    } finally {
+      setConfirmingId(null);
     }
   }
 
@@ -114,7 +122,7 @@ export default function DashboardPage() {
     <>
       <PageHeader title="Việc cần xử lý" />
 
-      <div className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="Mẫu giày đang bán"
           value={show(products?.filter((p) => p.active).length, products)}
@@ -172,6 +180,7 @@ export default function DashboardPage() {
             <CardAction><Button asChild variant="link" className="h-auto p-0"><Link to="/admin/orders">Tất cả đơn hàng</Link></Button></CardAction>
           </CardHeader>
           <ErrorAlert error={orderError ?? confirmError} className="m-4 w-auto" />
+          <Saved text={confirmed} className="mx-4 mt-4" />
           {orders === null && !orderError && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải đơn hàng…</p>}
           {orders && pending.length === 0 && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">Không có đơn nào chờ xác nhận. Đơn mới từ trang khách hàng sẽ hiện ở đây.</p>
@@ -189,7 +198,7 @@ export default function DashboardPage() {
                     <TableCell>{o.shippingAddress || <span className="text-muted-foreground">Chưa có địa chỉ</span>}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatPrice(o.totalAmount)}</TableCell>
                     <TableCell className="sticky right-0 bg-card">
-                      <Button variant="outline" size="sm" onClick={() => confirmOrder(o.id)}><Check />Xác nhận</Button>
+                      <Button variant="outline" size="sm" disabled={confirmingId === o.id} onClick={() => confirmOrder(o.id)}><Check />Xác nhận</Button>
                     </TableCell>
                   </TableRow>
                 ))}

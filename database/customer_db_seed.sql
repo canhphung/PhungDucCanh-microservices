@@ -3,7 +3,7 @@
 -- INSERT IGNORE + id cố định: chạy lại nhiều lần không bị trùng, không xóa dữ liệu đã có.
 --
 -- Tài khoản (mật khẩu lưu dạng BCrypt, tạo bằng BCryptPasswordEncoder của Spring):
---   id 1  khach@shopgiay.test  / 123456    CUSTOMER  (frontend đang dùng CUSTOMER_ID = 1)
+--   id 1  khach@shopgiay.test  / 123456    CUSTOMER
 --   id 2  admin@shopgiay.test  / admin123  ADMIN     (role ADMIN chỉ tạo bằng seed, không đăng ký được)
 --   id 3  binh@shopgiay.test   / 123456    CUSTOMER
 --   id 4  cuong@shopgiay.test  / 123456    CUSTOMER

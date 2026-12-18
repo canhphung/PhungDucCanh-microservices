@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Check, Star } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { productService } from "../services/productService";
-import { CUSTOMER_ID } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
 import { getApiError } from "./ApiError";
 import ErrorAlert from "./admin/ErrorAlert";
 import Field from "./admin/Field";
+import Saved from "./admin/Saved";
 import Textarea from "./Textarea";
 
 const FIT = { TIGHT: "Chật", FIT: "Vừa chân", LOOSE: "Rộng" };
@@ -30,6 +32,7 @@ export default function ProductReviews({ product }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [sent, setSent] = useState(false);
+  const { user } = useAuth();
 
   const [version, setVersion] = useState(0); // tăng sau khi gửi để tải lại danh sách
 
@@ -49,7 +52,7 @@ export default function ProductReviews({ product }) {
     setBusy(true);
     try {
       await productService.addReview(product.id, {
-        customerId: CUSTOMER_ID,
+        customerId: user.id,
         variantId: form.variantId ? Number(form.variantId) : null,
         rating: Number(form.rating),
         fit: form.fit,
@@ -112,6 +115,12 @@ export default function ProductReviews({ product }) {
       <Card>
         <CardHeader><CardTitle className="text-lg font-semibold">Viết đánh giá</CardTitle></CardHeader>
         <CardContent>
+          {!user ? (
+            <div className="grid justify-items-start gap-3">
+              <p className="text-muted-foreground">Đăng nhập để viết đánh giá cho mẫu giày đã mua.</p>
+              <Button asChild variant="outline"><Link to={`/login?next=/products/${product.id}`}>Đăng nhập</Link></Button>
+            </div>
+          ) : (
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Số sao">
@@ -138,9 +147,10 @@ export default function ProductReviews({ product }) {
               <Input value={form.displayName} maxLength={100} required onChange={set("displayName")} />
             </Field>
             <ErrorAlert error={error} />
-            {sent && <p className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check className="size-4" />Đã gửi đánh giá</p>}
+            {sent && <Saved text="Đã gửi đánh giá" />}
             <Button type="submit" disabled={busy || !form.displayName.trim()}>{busy ? "Đang gửi..." : "Gửi đánh giá"}</Button>
           </form>
+          )}
         </CardContent>
       </Card>
     </section>

@@ -13,6 +13,7 @@ import { PAYMENT_METHOD } from "../../utils/payment";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import Pagination from "../../components/admin/Pagination";
 
 // Admin chỉ chuyển tới bước kế tiếp; hủy đơn dùng nút riêng để trả hàng về kho
@@ -31,6 +32,8 @@ export default function OrderAdminPage() {
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState(null);
   const [error, setError] = useState(null);
+  const [busyId, setBusyId] = useState(null); // chặn bấm lại khi đơn đang được xử lý
+  const [notice, setNotice] = useState("");
   const orders = data?.content ?? [];
 
   const load = () => {
@@ -45,37 +48,32 @@ export default function OrderAdminPage() {
   // Đổi bộ lọc thì về trang đầu
   const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
-  async function changeStatus(order, newStatus) {
+  async function run(order, action, text) {
+    setBusyId(order.id);
+    setNotice("");
     try {
-      await orderService.updateStatus(order.id, newStatus);
+      await action();
       setError(null);
+      setNotice(text);
     } catch (err) {
       setError(getApiError(err));
+    } finally {
+      setBusyId(null);
     }
     load(); // lỗi cũng tải lại: đơn có thể đã bị đổi ở nơi khác
   }
 
-  async function handleCancel(order) {
-    const reason = prompt(`Hủy đơn #${order.id}? Hàng đang giữ sẽ được trả về kho.\nLý do (không bắt buộc):`);
+  const changeStatus = (order, newStatus) =>
+    run(order, () => orderService.updateStatus(order.id, newStatus), `Đơn #${order.id}: ${ORDER_STATUS[newStatus]}`);
+
+  function handleCancel(order) {
+    const reason = prompt(`Hủy đơn #${order.id}? Hàng đang giữ sẽ được trả về kho.\nLý do (không bắt buộc, tối đa 255 ký tự):`);
     if (reason === null) return;
-    try {
-      await orderService.cancel(order.id, { reason });
-      setError(null);
-    } catch (err) {
-      setError(getApiError(err));
-    }
-    load(); // lỗi cũng tải lại: đơn có thể đã bị đổi ở nơi khác
+    run(order, () => orderService.cancel(order.id, { reason: reason.trim().slice(0, 255) }), `Đã hủy đơn #${order.id}`);
   }
 
-  async function handleDelete(order) {
-    if (!confirm(`Xóa đơn #${order.id}?`)) return;
-    try {
-      await orderService.remove(order.id);
-      setError(null);
-    } catch (err) {
-      setError(getApiError(err));
-    }
-    load(); // lỗi cũng tải lại: đơn có thể đã bị đổi ở nơi khác
+  function handleDelete(order) {
+    if (confirm(`Xóa đơn #${order.id}?`)) run(order, () => orderService.remove(order.id), `Đã xóa đơn #${order.id}`);
   }
 
   return (
@@ -101,6 +99,7 @@ export default function OrderAdminPage() {
         <Button type="submit" variant="outline"><Search />Tìm</Button>
       </form>
       <ErrorAlert error={error} className="mb-4" />
+      <Saved text={notice} className="mb-4" />
 
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
@@ -125,7 +124,7 @@ export default function OrderAdminPage() {
                       size="sm"
                       className="w-40"
                       value={o.status}
-                      disabled={!nextOf(o)}
+                      disabled={!nextOf(o) || busyId === o.id}
                       aria-label={`Trạng thái đơn #${o.id}`}
                       onChange={(e) => changeStatus(o, e.target.value)}
                     >
@@ -138,10 +137,10 @@ export default function OrderAdminPage() {
                         {openId === o.id ? <><ChevronUp /><span className="max-sm:sr-only">Ẩn</span></> : <><ChevronDown /><span className="max-sm:sr-only">Chi tiết</span></>}
                       </Button>
                       {CANCELLABLE.includes(o.status) && (
-                        <Button variant="outline" size="icon-sm" aria-label="Hủy đơn" title="Hủy đơn" onClick={() => handleCancel(o)}><Ban /></Button>
+                        <Button variant="outline" size="icon-sm" aria-label="Hủy đơn" title="Hủy đơn" disabled={busyId === o.id} onClick={() => handleCancel(o)}><Ban /></Button>
                       )}
                       {o.status === "CANCELLED" && (
-                        <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" onClick={() => handleDelete(o)}><Trash2 /></Button>
+                        <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" disabled={busyId === o.id} onClick={() => handleDelete(o)}><Trash2 /></Button>
                       )}
                     </div>
                   </TableCell>

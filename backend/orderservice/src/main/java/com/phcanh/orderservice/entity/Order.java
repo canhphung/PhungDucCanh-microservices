@@ -95,6 +95,10 @@ public class Order {
     @Column(name = "payment_id")
     private Long paymentId;
 
+    // Đã gửi nhắc thanh toán lúc nào (null = chưa nhắc). Job nhắc dựa vào cột này để không nhắc 2 lần
+    @Column(name = "payment_reminded_at")
+    private LocalDateTime paymentRemindedAt;
+
     // Thời điểm giao thành công (Return tính hạn đổi/trả). Đơn COMPLETED cũ có thể null
     @Column(name = "completed_at")
     private LocalDateTime completedAt;

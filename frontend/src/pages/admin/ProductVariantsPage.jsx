@@ -14,6 +14,7 @@ import { formatPrice } from "../../utils/format";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import SizeTag from "../../components/admin/SizeTag";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -32,6 +33,10 @@ export default function ProductVariantsPage() {
   const [stock, setStock] = useState(null); // { variantId: available }, tồn kho do Inventory quản lý
   const [reviews, setReviews] = useState(null);
   const [reviewError, setReviewError] = useState(null);
+  const [saving, setSaving] = useState(false); // form biến thể
+  const [addingImage, setAddingImage] = useState(false);
+  const [notice, setNotice] = useState(""); // báo thành công của biến thể
+  const [imageNotice, setImageNotice] = useState("");
 
   const load = () => {
     productService.getById(id).then(setProduct).catch((e) => setError(getApiError(e)));
@@ -57,6 +62,7 @@ export default function ProductVariantsPage() {
     setEditingId(v.id);
     setForm({ size: v.size, color: v.color, sku: v.sku, price: v.price ?? "", active: v.active });
     setError(null);
+    setNotice("");
   }
 
   async function handleSubmit(e) {
@@ -65,21 +71,28 @@ export default function ProductVariantsPage() {
       ...form,
       price: form.price === "" ? null : Number(form.price), // trống = dùng giá mẫu giày
     };
+    setSaving(true);
+    setNotice("");
     try {
       if (editingId) await productService.updateVariant(id, editingId, data);
       else await productService.addVariant(id, data);
       reset();
+      setNotice(editingId ? "Đã lưu biến thể" : "Đã thêm biến thể");
       load();
     } catch (err) {
       setError(getApiError(err));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleDeleteVariant(v) {
     if (!confirm(`Xóa biến thể size ${v.size} màu ${v.color}?`)) return;
+    setNotice("");
     try {
       await productService.removeVariant(id, v.id);
       setError(null);
+      setNotice(`Đã xóa size ${v.size} màu ${v.color}`);
       load();
     } catch (err) {
       setError(getApiError(err));
@@ -88,20 +101,32 @@ export default function ProductVariantsPage() {
 
   async function handleAddImage(e) {
     e.preventDefault();
+    setAddingImage(true);
+    setImageNotice("");
     try {
-      await productService.addImage(id, { imageUrl });
+      await productService.addImage(id, { imageUrl: imageUrl.trim() });
       setImageUrl("");
       setImageError(null);
+      setImageNotice("Đã thêm ảnh");
       load();
     } catch (err) {
       setImageError(getApiError(err));
+    } finally {
+      setAddingImage(false);
     }
   }
 
   async function handleDeleteImage(imageId) {
     if (!confirm("Xóa ảnh này?")) return;
-    await productService.removeImage(id, imageId);
-    load();
+    setImageNotice("");
+    try {
+      await productService.removeImage(id, imageId);
+      setImageError(null);
+      setImageNotice("Đã xóa ảnh");
+      load();
+    } catch (err) {
+      setImageError(getApiError(err));
+    }
   }
 
   async function handleDeleteReview(r) {
@@ -115,7 +140,7 @@ export default function ProductVariantsPage() {
     }
   }
 
-  if (!product) return <ErrorAlert error={error} />;
+  if (!product) return error ? <ErrorAlert error={error} /> : <p className="text-muted-foreground">Đang tải mẫu giày…</p>;
 
   return (
     <>
@@ -133,18 +158,19 @@ export default function ProductVariantsPage() {
         <CardContent>
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Size"><Input value={form.size} onChange={set("size")} /></Field>
-              <Field label="Màu"><Input value={form.color} onChange={set("color")} /></Field>
-              <Field label="SKU"><Input value={form.sku} onChange={set("sku")} /></Field>
-              <Field label="Giá riêng (trống = giá gốc)"><Input type="number" min="1" value={form.price} onChange={set("price")} /></Field>
+              <Field label="Size"><Input value={form.size} maxLength={10} required onChange={set("size")} /></Field>
+              <Field label="Màu"><Input value={form.color} maxLength={50} required onChange={set("color")} /></Field>
+              <Field label="SKU"><Input value={form.sku} maxLength={50} required onChange={set("sku")} /></Field>
+              <Field label="Giá riêng (trống = giá gốc)"><Input type="number" min="1" max="9999999999999" value={form.price} onChange={set("price")} /></Field>
             </div>
             <Label className="w-fit">
               <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
               Đang bán
             </Label>
             <ErrorAlert error={error} />
+            <Saved text={notice} />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit">{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
+              <Button type="submit" disabled={saving}>{editingId ? <><Save />Lưu</> : <><Plus />Thêm</>}</Button>
               {editingId && <Button type="button" variant="outline" onClick={reset}><X />Hủy</Button>}
             </div>
           </form>
@@ -192,13 +218,15 @@ export default function ProductVariantsPage() {
         <CardContent>
           <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={handleAddImage}>
             <Field label="Đường dẫn ảnh" className="flex-1">
-              <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
+              <Input type="url" value={imageUrl} maxLength={500} pattern="https?://.+" title="Bắt đầu bằng http:// hoặc https://" required onChange={(e) => { setImageUrl(e.target.value); setImageNotice(""); }} placeholder="https://..." />
             </Field>
-            <Button type="submit"><ImagePlus />Thêm ảnh</Button>
+            <Button type="submit" disabled={addingImage}><ImagePlus />{addingImage ? "Đang thêm..." : "Thêm ảnh"}</Button>
           </form>
           <ErrorAlert error={imageError} className="mt-4" />
+          <Saved text={imageNotice} className="mt-4" />
         </CardContent>
       </Card>
+      {product.images.length === 0 && <p className="text-sm text-muted-foreground">Chưa có ảnh nào.</p>}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {product.images.map((img) => (
           <figure key={img.id} className="grid gap-2">

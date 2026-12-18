@@ -10,6 +10,10 @@ import MyOrdersPage from "../pages/client/MyOrdersPage";
 import PaymentPage from "../pages/client/PaymentPage";
 import ReturnRequestPage from "../pages/client/ReturnRequestPage";
 import MyReturnsPage from "../pages/client/MyReturnsPage";
+import LoginPage from "../pages/client/LoginPage";
+import RegisterPage from "../pages/client/RegisterPage";
+import AccountPage from "../pages/client/AccountPage";
+import RequireAuth from "./RequireAuth";
 import PaymentAdminPage from "../pages/admin/PaymentAdminPage";
 import DashboardPage from "../pages/admin/DashboardPage";
 import CatalogPage from "../pages/admin/CatalogPage";
@@ -33,13 +37,19 @@ export default function AppRoutes() {
         <Route path="/products/:id" element={<ProductDetailPage />} />
         <Route path="/cart" element={<CartPage />} />
         <Route path="/order-success" element={<OrderSuccessPage />} />
-        <Route path="/orders" element={<MyOrdersPage />} />
-        <Route path="/payment/:orderId" element={<PaymentPage />} />
-        <Route path="/orders/:orderId/return" element={<ReturnRequestPage />} />
-        <Route path="/returns" element={<MyReturnsPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        {/* Cần đăng nhập; giỏ hàng tự chặn ở bước đặt hàng */}
+        <Route element={<RequireAuth />}>
+          <Route path="/orders" element={<MyOrdersPage />} />
+          <Route path="/payment/:orderId" element={<PaymentPage />} />
+          <Route path="/orders/:orderId/return" element={<ReturnRequestPage />} />
+          <Route path="/returns" element={<MyReturnsPage />} />
+          <Route path="/account" element={<AccountPage />} />
+        </Route>
       </Route>
 
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route path="/admin" element={<RequireAuth admin><AdminLayout /></RequireAuth>}>
         <Route index element={<DashboardPage />} />
         <Route path="categories" element={<CatalogPage key="categories" title="Loại giày" description="Nhóm giày theo công dụng. Không xóa được loại đang có mẫu giày." service={categoryService} />} />
         <Route path="brands" element={<CatalogPage key="brands" title="Thương hiệu" description="Không xóa được thương hiệu đang có mẫu giày." service={brandService} />} />

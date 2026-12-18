@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowLeft, Award, CreditCard, Footprints, LayoutDashboard, Menu, Receipt, RotateCcw, Ruler, TicketPercent, Tags, Users, Warehouse } from "lucide-react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ArrowLeft, Award, LogOut, CreditCard, Footprints, LayoutDashboard, Menu, Receipt, RotateCcw, Ruler, TicketPercent, Tags, Users, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useAuth } from "../context/AuthContext";
 import "../admin.css";
 
 const NAV = [
@@ -45,6 +46,8 @@ function Brand() {
 }
 
 function Nav({ onNavigate }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   return (
     <div className="flex flex-1 flex-col gap-6">
       {NAV.map((group) => (
@@ -59,6 +62,10 @@ function Nav({ onNavigate }) {
       ))}
       <div className="mt-auto border-t pt-4">
         <NavLink to="/" className={linkClass}><ArrowLeft />Về trang khách hàng</NavLink>
+        <p className="mt-3 truncate px-3 text-sm font-medium">{user?.fullName}</p>
+        <button type="button" className={linkClass({ isActive: false }) + " w-full"} onClick={() => { logout(); navigate("/login"); }}>
+          <LogOut />Đăng xuất
+        </button>
       </div>
     </div>
   );

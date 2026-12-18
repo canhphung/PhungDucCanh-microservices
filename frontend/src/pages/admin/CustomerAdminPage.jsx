@@ -10,6 +10,7 @@ import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import Pagination from "../../components/admin/Pagination";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -22,6 +23,7 @@ export default function CustomerAdminPage() {
   const customers = data?.content;
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [notice, setNotice] = useState("");
 
   const load = () => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
@@ -35,9 +37,11 @@ export default function CustomerAdminPage() {
     const status = c.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
     if (status === "LOCKED" && !confirm(`Khóa tài khoản ${c.email}? Khách sẽ không đăng nhập được.`)) return;
     setBusyId(c.id);
+    setNotice("");
     try {
       await customerService.updateStatus(c.id, status);
       setError(null);
+      setNotice(status === "LOCKED" ? `Đã khóa tài khoản #${c.id}` : `Đã mở khóa tài khoản #${c.id}`);
     } catch (err) {
       setError(getApiError(err));
     } finally {
@@ -64,6 +68,7 @@ export default function CustomerAdminPage() {
         <Button type="submit" variant="outline"><Search />Tìm</Button>
       </form>
       <ErrorAlert error={error} className="mb-4" />
+      <Saved text={notice} className="mb-4" />
 
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">

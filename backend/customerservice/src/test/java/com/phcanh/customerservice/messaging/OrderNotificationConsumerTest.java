@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,20 @@ class OrderNotificationConsumerTest {
         when(customers.existsById(5L)).thenReturn(true);
         consumer.receive(event("CREATED"));
         verify(notifications).save(any(Notification.class));
+    }
+
+    @Test
+    void paymentReminderSavesOnce() {
+        when(customers.existsById(5L)).thenReturn(true);
+        consumer.receive(event("PAYMENT_REMINDER"));
+        verify(notifications).save(argThat(n -> n.getType() == NotificationType.PAYMENT_REMINDER));
+    }
+
+    @Test
+    void duplicatePaymentReminderIsSkipped() {
+        when(notifications.existsByOrderIdAndType(10L, NotificationType.PAYMENT_REMINDER)).thenReturn(true);
+        consumer.receive(event("PAYMENT_REMINDER"));
+        verify(notifications, never()).save(any());
     }
 
     @Test

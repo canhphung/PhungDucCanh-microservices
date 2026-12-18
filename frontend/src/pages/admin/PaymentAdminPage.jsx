@@ -12,6 +12,7 @@ import { PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/payment";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import Pagination from "../../components/admin/Pagination";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -27,10 +28,11 @@ export default function PaymentAdminPage() {
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null); // PageResponse giao dịch
   const payments = data?.content;
-  const [refunds, setRefunds] = useState([]);
+  const [refunds, setRefunds] = useState(null);
   const [stats, setStats] = useState([]);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [notice, setNotice] = useState("");
 
   const load = () => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
@@ -42,11 +44,13 @@ export default function PaymentAdminPage() {
   // Đổi bộ lọc thì về trang đầu
   const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
-  async function run(key, action) {
+  async function run(key, action, text) {
     setBusyId(key);
+    setNotice("");
     try {
       await action();
       setError(null);
+      setNotice(text);
     } catch (err) {
       setError(getApiError(err));
     } finally {
@@ -57,10 +61,10 @@ export default function PaymentAdminPage() {
 
   function handleConfirm(p) {
     const note = prompt(`Xác nhận đã nhận ${formatPrice(p.amount)} cho đơn #${p.orderId} (nội dung ${p.transactionCode})?\nMã giao dịch ngân hàng (không bắt buộc):`);
-    if (note !== null) run(`p${p.id}`, () => paymentService.confirm(p.id, note));
+    if (note !== null) run(`p${p.id}`, () => paymentService.confirm(p.id, note.trim().slice(0, 255)), `Đã xác nhận nhận tiền đơn #${p.orderId}`);
   }
 
-  const pendingRefunds = refunds.filter((r) => r.status === "PENDING").length;
+  const pendingRefunds = (refunds ?? []).filter((r) => r.status === "PENDING").length;
 
   return (
     <>
@@ -103,6 +107,7 @@ export default function PaymentAdminPage() {
         <Button type="submit" variant="outline"><Search />Tìm</Button>
       </form>
       <ErrorAlert error={error} className="mb-4" />
+      <Saved text={notice} className="mb-4" />
 
       <Card className="mb-10 py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
@@ -158,7 +163,7 @@ export default function PaymentAdminPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {refunds.map((r) => (
+            {refunds?.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="tabular-nums">#{r.orderId} <span className="text-muted-foreground max-xl:hidden">· khách #{r.customerId}</span></TableCell>
                 <TableCell className="max-w-64 truncate" title={r.reason ?? undefined}>
@@ -172,7 +177,7 @@ export default function PaymentAdminPage() {
                   <StatusChip tone={r.status === "PENDING" ? "warning" : "success"}>{r.status === "PENDING" ? "Chờ chuyển" : "Đã hoàn"}</StatusChip>
                   {r.status === "PENDING" && (
                     <Button size="sm" variant="outline" disabled={busyId === `r${r.id}`}
-                      onClick={() => confirm(`Đã chuyển ${formatPrice(r.amount)} trả khách cho đơn #${r.orderId}?`) && run(`r${r.id}`, () => paymentService.completeRefund(r.id))}>
+                      onClick={() => confirm(`Đã chuyển ${formatPrice(r.amount)} trả khách cho đơn #${r.orderId}?`) && run(`r${r.id}`, () => paymentService.completeRefund(r.id), `Đã ghi nhận hoàn tiền đơn #${r.orderId}`)}>
                       Đã chuyển
                     </Button>
                   )}
@@ -182,7 +187,8 @@ export default function PaymentAdminPage() {
             ))}
           </TableBody>
         </Table>
-        {refunds.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có yêu cầu hoàn tiền nào.</p>}
+        {refunds === null && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải hoàn tiền…</p>}
+        {refunds?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có yêu cầu hoàn tiền nào.</p>}
       </Card>
     </>
   );

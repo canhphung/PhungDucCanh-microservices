@@ -11,7 +11,8 @@ import { paymentService } from "../../services/paymentService";
 import { PAYMENT_METHOD } from "../../utils/payment";
 import { formatPrice } from "../../utils/format";
 import { customerService } from "../../services/customerService";
-import { CUSTOMER_ID, useCart } from "../../context/CartContext";
+import { useCart } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import Cart from "../../components/Cart";
 import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
@@ -29,13 +30,15 @@ export default function CartPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
+  const customerId = useAuth().user?.id; // xem giỏ không cần đăng nhập, đặt hàng thì cần
 
   // Địa chỉ lấy từ sổ địa chỉ ở Customer Service; mặc định đứng đầu nên chọn sẵn
   useEffect(() => {
-    customerService.getAddresses(CUSTOMER_ID)
+    if (!customerId) return;
+    customerService.getAddresses(customerId)
       .then((list) => { setAddresses(list); setAddressId(list[0]?.id ?? ""); })
       .catch((e) => { setAddresses([]); setError(getApiError(e)); });
-  }, []);
+  }, [customerId]);
 
   // Giỏ đổi thì bản xem trước cũ không còn đúng => bỏ qua (không cần effect)
   // Gồm cả mã: kết quả của mã cũ về muộn sau khi khách đã sửa mã thì không hiện
@@ -53,7 +56,7 @@ export default function CartPage() {
         const v = variants.find((x) => x.id === i.variantId);
         return { variantId: i.variantId, brandId: v.brandId, categoryId: v.categoryId, lineTotal: Number(v.finalPrice) * i.quantity };
       });
-      const result = await promotionService.validate({ code: trimmed, customerId: CUSTOMER_ID, items: lines });
+      const result = await promotionService.validate({ code: trimmed, customerId, items: lines });
       setPreview({ key: cartKey, result });
     } catch (err) {
       const status = err.response?.status;
@@ -71,7 +74,7 @@ export default function CartPage() {
       return;
     }
     const orderData = {
-      customerId: CUSTOMER_ID,
+      customerId,
       addressId: addressId || null,
       note,
       voucherCode: code.trim() || null,
@@ -83,7 +86,7 @@ export default function CartPage() {
       setLoading(true);
       const result = await orderService.create(orderData);
       // COD: tạo giao dịch chờ thu tiền ngay; lỗi cũng không sao, Order bỏ qua bước xác nhận khi chưa có giao dịch
-      if (paymentMethod === "COD") await paymentService.create(result.id, CUSTOMER_ID).catch(() => {});
+      if (paymentMethod === "COD") await paymentService.create(result.id, customerId).catch(() => {});
       clear();
       navigate("/order-success", { state: { order: result } });
     } catch (err) {
@@ -103,6 +106,12 @@ export default function CartPage() {
           <Card>
             <CardHeader><CardTitle className="text-lg font-semibold">Thông tin giao hàng</CardTitle></CardHeader>
             <CardContent>
+              {!customerId ? (
+                <div className="grid justify-items-start gap-3">
+                  <p className="text-muted-foreground">Đăng nhập để chọn địa chỉ và đặt hàng. Giỏ hàng vẫn được giữ.</p>
+                  <Button asChild><Link to="/login?next=/cart">Đăng nhập để đặt hàng</Link></Button>
+                </div>
+              ) : (
               <form className="grid gap-4" onSubmit={handleCreateOrder}>
                 <Field label="Địa chỉ nhận hàng">
                   {addresses?.length ? (
@@ -114,7 +123,9 @@ export default function CartPage() {
                       ))}
                     </NativeSelect>
                   ) : (
-                    <p className="font-normal text-muted-foreground">{addresses ? "Bạn chưa có địa chỉ giao hàng." : "Đang tải địa chỉ..."}</p>
+                    <p className="font-normal text-muted-foreground">
+                      {addresses ? <>Bạn chưa có địa chỉ giao hàng. <Link to="/account" className="text-primary underline underline-offset-4">Thêm địa chỉ</Link></> : "Đang tải địa chỉ..."}
+                    </p>
                   )}
                 </Field>
                 <Field label="Phương thức thanh toán">
@@ -152,6 +163,7 @@ export default function CartPage() {
                 <ErrorAlert error={error} />
                 <Button type="submit" size="lg" disabled={loading || !addressId}>{loading ? "Đang đặt hàng..." : "Đặt hàng"}</Button>
               </form>
+              )}
             </CardContent>
           </Card>
         </div>

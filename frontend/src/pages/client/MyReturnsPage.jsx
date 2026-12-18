@@ -4,13 +4,14 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { returnService } from "../../services/returnService";
-import { CUSTOMER_ID } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import { RETURN_STATUS, RETURN_TYPE } from "../../utils/returnStatus";
 import { formatPrice } from "../../utils/format";
 import { getApiError } from "../../components/ApiError";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import StatusChip from "../../components/admin/StatusChip";
 import Pagination from "../../components/admin/Pagination";
+import Saved from "../../components/admin/Saved";
 
 const TONE = { PENDING: "warning", APPROVED: "success", REJECTED: "error" };
 
@@ -20,10 +21,12 @@ export default function MyReturnsPage() {
   const [page, setPage] = useState(0);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [notice, setNotice] = useState("");
+  const customerId = useAuth().user.id;
   const requests = data?.content;
 
   const load = () =>
-    returnService.search({ customerId: CUSTOMER_ID, page, size: 10 })
+    returnService.search({ customerId, page, size: 10 })
       .then(setData)
       .catch((e) => { setData((d) => d ?? { content: [] }); setError(getApiError(e)); });
 
@@ -34,9 +37,11 @@ export default function MyReturnsPage() {
   async function handleCancel(r) {
     if (!confirm(`Hủy yêu cầu #${r.id}?`)) return;
     setBusyId(r.id);
+    setNotice("");
     try {
-      await returnService.cancel(r.id, CUSTOMER_ID);
+      await returnService.cancel(r.id, customerId);
       setError(null);
+      setNotice(`Đã hủy yêu cầu #${r.id}`);
     } catch (err) {
       setError(getApiError(err));
     }
@@ -49,6 +54,7 @@ export default function MyReturnsPage() {
       <Button asChild variant="link" className="mb-4 px-0"><Link to="/orders"><ArrowLeft />Đơn hàng của tôi</Link></Button>
       <h1 className="mb-6 text-3xl font-semibold tracking-tight">Đổi/Trả của tôi</h1>
       <ErrorAlert error={error} className="mb-6" />
+      <Saved text={notice} className="mb-6" />
       {!requests && !error && <p className="text-muted-foreground">Đang tải...</p>}
       {requests?.length === 0 && !error && <p className="text-muted-foreground">Bạn chưa có yêu cầu đổi/trả nào.</p>}
 
@@ -73,7 +79,7 @@ export default function MyReturnsPage() {
               {r.adminNote && <p className="mt-1 text-sm text-muted-foreground">Ghi chú của cửa hàng: {r.adminNote}</p>}
             </CardContent>
             {(r.refundAmount != null || r.status === "PENDING") && (
-              <CardFooter className="justify-between gap-4">
+              <CardFooter className="flex-wrap justify-between gap-4">
                 {r.refundAmount != null ? (
                   <p className="tabular-nums">
                     {r.status === "APPROVED" ? "Số tiền hoàn" : "Hoàn dự kiến"} <strong>{formatPrice(r.refundAmount)}</strong>

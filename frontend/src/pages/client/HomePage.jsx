@@ -6,7 +6,7 @@ import { promotionService } from "../../services/promotionService";
 import { orderService } from "../../services/orderService";
 import { productService } from "../../services/productService";
 import ProductCard from "../../components/ProductCard";
-import { CUSTOMER_ID } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import { formatPrice } from "../../utils/format";
 
 // "Giảm 10% tối đa 200.000đ · đơn từ 3.000.000đ · đến 11/03/2027"
@@ -21,11 +21,12 @@ function describe(v) {
 export default function HomePage() {
   const [vouchers, setVouchers] = useState([]);
   const [bestSellers, setBestSellers] = useState([]);
+  const customerId = useAuth().user?.id;
 
   // Promotion tắt thì chỉ ẩn khối mã, trang chủ vẫn dùng được
   useEffect(() => {
-    promotionService.available(CUSTOMER_ID).then(setVouchers).catch(() => setVouchers([]));
-  }, []);
+    promotionService.available(customerId).then(setVouchers).catch(() => setVouchers([]));
+  }, [customerId]);
 
   // Order chỉ biết productId + số bán, chi tiết mẫu lấy từ Product; lỗi thì ẩn khối
   useEffect(() => {

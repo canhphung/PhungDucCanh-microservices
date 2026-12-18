@@ -43,6 +43,16 @@ public class OrderEventProducer {
         afterCommit(new OrderEvent(orderId, customerId, "CANCELLED", reason, LocalDateTime.now()), RabbitMQConfig.RK_CANCELLED);
     }
 
+    /**
+     * Nhắc thanh toán: gửi ngay trong transaction (không chờ commit) để RabbitMQ lỗi thì ném AmqpException,
+     * transaction rollback cờ đã nhắc và phút sau job thử lại. Commit lỗi sau khi gửi => Customer chống trùng.
+     */
+    public void paymentReminder(Long orderId, Long customerId) {
+        OrderEvent event = new OrderEvent(orderId, customerId, "PAYMENT_REMINDER", null, LocalDateTime.now());
+        rabbitTemplate.convertAndSend(RabbitMQConfig.ORDER_EXCHANGE, RabbitMQConfig.RK_PAYMENT_REMINDER, event);
+        log.info("Đã gửi {} cho đơn #{}", RabbitMQConfig.RK_PAYMENT_REMINDER, orderId);
+    }
+
     private void afterCommit(OrderEvent event, String routingKey) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             send(event, routingKey); // không có transaction: gửi luôn

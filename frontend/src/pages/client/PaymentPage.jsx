@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { paymentService } from "../../services/paymentService";
 import { orderService } from "../../services/orderService";
-import { CUSTOMER_ID } from "../../context/CartContext";
+import { useAuth } from "../../context/AuthContext";
 import { getApiError } from "../../components/ApiError";
 import { formatPrice } from "../../utils/format";
 import { PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/payment";
@@ -20,18 +20,19 @@ export default function PaymentPage() {
   const [orderStatus, setOrderStatus] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const customerId = useAuth().user.id;
 
   // Đọc đơn + giao dịch của đơn; chưa có giao dịch thì tạo mới
   useEffect(() => {
     let stale = false;
-    const findPayment = () => paymentService.getAll({ orderId, customerId: CUSTOMER_ID })
+    const findPayment = () => paymentService.getAll({ orderId, customerId })
       .then((list) => list.find((p) => p.status === "PENDING" || p.status === "PAID") ?? list[0]); // giao dịch đã kết thúc (hết hạn, thất bại, đã hoàn) thì đơn cũng đã xong, không tạo mới
     Promise.all([orderService.getById(orderId), findPayment()])
       .then(async ([order, p]) => {
         // 409 = request khác vừa tạo trước (StrictMode, 2 tab): đọc lại giao dịch đó
-        p ??= await paymentService.create(orderId, CUSTOMER_ID).catch((e) => (e.response?.status === 409 ? findPayment() : Promise.reject(e)));
+        p ??= await paymentService.create(orderId, customerId).catch((e) => (e.response?.status === 409 ? findPayment() : Promise.reject(e)));
         // Order đã ghi nhận tiền ví nhưng giao dịch chưa (lần trước timeout): gọi lại để Payment đồng bộ
-        if (order.paidAt && p.method === "E_WALLET" && ["PENDING", "EXPIRED"].includes(p.status)) p = await paymentService.simulate(p.id, CUSTOMER_ID, true);
+        if (order.paidAt && p.method === "E_WALLET" && ["PENDING", "EXPIRED"].includes(p.status)) p = await paymentService.simulate(p.id, customerId, true);
         if (!stale) {
           setOrderStatus(order.status);
           setPayment(p);
@@ -39,7 +40,7 @@ export default function PaymentPage() {
       })
       .catch((e) => !stale && setError(getApiError(e)));
     return () => { stale = true; };
-  }, [orderId]);
+  }, [orderId, customerId]);
 
   // COD trả khi nhận hàng nên không phụ thuộc đơn đã xác nhận hay chưa
   const open = payment?.status === "PENDING" && (orderStatus === "PENDING" || payment.method === "COD");
@@ -48,7 +49,7 @@ export default function PaymentPage() {
   async function simulate(success) {
     setBusy(true);
     try {
-      const p = await paymentService.simulate(payment.id, CUSTOMER_ID, success);
+      const p = await paymentService.simulate(payment.id, customerId, success);
       setPayment(p);
       setOrderStatus(p.status === "PAID" ? "CONFIRMED" : "CANCELLED");
       setError(null);

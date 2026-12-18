@@ -27,6 +27,16 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     List<Long> findOverdue(@Param("wallet") PaymentMethod wallet, @Param("walletBefore") LocalDateTime walletBefore,
                            @Param("bank") PaymentMethod bank, @Param("bankBefore") LocalDateTime bankBefore);
 
+    // Id đơn PENDING chưa thanh toán, chưa nhắc, sắp hết hạn thanh toán theo phương thức
+    @Query("""
+            select o.id from Order o where o.status = com.phcanh.orderservice.entity.OrderStatus.PENDING
+              and o.paidAt is null and o.paymentRemindedAt is null
+              and ((o.paymentMethod = :wallet and o.createdAt < :walletBefore)
+                or (o.paymentMethod = :bank and o.createdAt < :bankBefore))
+            """)
+    List<Long> findPaymentReminderDue(@Param("wallet") PaymentMethod wallet, @Param("walletBefore") LocalDateTime walletBefore,
+                                      @Param("bank") PaymentMethod bank, @Param("bankBefore") LocalDateTime bankBefore);
+
     // SELECT ... FOR UPDATE: hủy đơn và đổi trạng thái cùng lúc thì request sau chờ và đọc trạng thái mới
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")

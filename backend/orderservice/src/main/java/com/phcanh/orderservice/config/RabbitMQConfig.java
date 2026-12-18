@@ -78,6 +78,14 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_CANCELLED);
     }
 
+    // Lab 05 câu C.4: nhắc thanh toán, chỉ Customer nhận (Inventory không bind)
+    public static final String RK_PAYMENT_REMINDER = "order.payment-reminder";
+
+    @Bean
+    public Binding notificationPaymentReminderBinding() {
+        return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_PAYMENT_REMINDER);
+    }
+
     @Bean
     public Queue customerNotificationDlq() {
         return QueueBuilder.durable(NOTIFICATION_DLQ).build();

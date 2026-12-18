@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Order gửi sự kiện đơn lên topic exchange "order.exchange"; Customer nhận để thông báo cho khách:
- *   order.created / order.shipping / order.cancelled -> "customer.notification.queue"
+ *   order.created / order.shipping / order.cancelled / order.payment-reminder -> "customer.notification.queue"
  * Message lỗi sang "customer.notification.dlq" qua "order.dlx".
  * Order khai báo giống hệt (tham số queue phải trùng, khác là RabbitMQ báo PRECONDITION_FAILED).
  */
@@ -30,6 +30,7 @@ public class RabbitMQConfig {
     public static final String RK_CREATED = "order.created";
     public static final String RK_SHIPPING = "order.shipping";
     public static final String RK_CANCELLED = "order.cancelled";
+    public static final String RK_PAYMENT_REMINDER = "order.payment-reminder";
 
     @Bean
     public TopicExchange orderExchange() {
@@ -55,6 +56,11 @@ public class RabbitMQConfig {
     @Bean
     public Binding notificationCancelledBinding() {
         return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_CANCELLED);
+    }
+
+    @Bean
+    public Binding notificationPaymentReminderBinding() {
+        return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_PAYMENT_REMINDER);
     }
 
     @Bean

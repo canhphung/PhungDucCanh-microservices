@@ -13,6 +13,7 @@ import { formatPrice } from "../../utils/format";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import StatusChip from "../../components/admin/StatusChip";
 
 const STATE = {
@@ -35,10 +36,12 @@ export default function VoucherPage() {
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState(null); // voucher đang sửa
   const [openId, setOpenId] = useState(null);
-  const [usages, setUsages] = useState([]);
+  const [usages, setUsages] = useState(null);
   const [error, setError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [notice, setNotice] = useState("");
 
   const load = () => {
     promotionService.getAll().then(setVouchers).catch((e) => setLoadError(getApiError(e)));
@@ -68,6 +71,7 @@ export default function VoucherPage() {
       startAt: toInput(v.startAt), endAt: toInput(v.endAt),
     });
     setError(null);
+    setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -86,10 +90,12 @@ export default function VoucherPage() {
       usageLimitPerCustomer: num(form.usageLimitPerCustomer), startAt: form.startAt || null, endAt: form.endAt || null,
     };
     setSubmitting(true);
+    setNotice("");
     try {
       if (editing) await promotionService.update(editing.id, data);
       else await promotionService.create(data);
       reset();
+      setNotice(editing ? `Đã lưu mã ${editing.code}` : `Đã tạo mã ${data.code.toUpperCase()}`);
       load();
     } catch (err) {
       setError(getApiError(err));
@@ -98,18 +104,24 @@ export default function VoucherPage() {
     }
   }
 
-  async function run(action) {
+  async function run(id, action, text) {
+    setBusyId(id);
+    setNotice("");
     try {
       await action();
       setLoadError(null);
+      setNotice(text);
     } catch (err) {
       setLoadError(getApiError(err));
+    } finally {
+      setBusyId(null);
     }
     load();
   }
 
-  const toggle = (v) => run(() => promotionService.setStatus(v.id, v.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"));
-  const remove = (v) => confirm(`Xóa mã ${v.code}?`) && run(() => promotionService.remove(v.id));
+  const toggle = (v) => run(v.id, () => promotionService.setStatus(v.id, v.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"),
+    v.status === "ACTIVE" ? `Đã ngừng mã ${v.code}` : `Đã bật lại mã ${v.code}`);
+  const remove = (v) => confirm(`Xóa mã ${v.code}?`) && run(v.id, () => promotionService.remove(v.id), `Đã xóa mã ${v.code}`);
 
   function amountText(v) {
     if (v.discountType === "FIXED") return formatPrice(v.discountValue);
@@ -125,7 +137,7 @@ export default function VoucherPage() {
         <CardContent>
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Mã"><Input value={form.code} onChange={set("code")} maxLength={30} className="uppercase" disabled={locked} required /></Field>
+              <Field label="Mã"><Input value={form.code} onChange={set("code")} maxLength={30} pattern="[A-Za-z0-9_\-]+" title="Chỉ gồm chữ, số, gạch ngang, gạch dưới" className="uppercase" disabled={locked} required /></Field>
               <Field label="Tên chương trình" className="lg:col-span-3"><Input value={form.name} onChange={set("name")} maxLength={150} required /></Field>
               <Field label="Kiểu giảm">
                 <NativeSelect className="w-full" value={form.discountType} onChange={set("discountType")} disabled={locked}>
@@ -134,7 +146,7 @@ export default function VoucherPage() {
                 </NativeSelect>
               </Field>
               <Field label={form.discountType === "PERCENT" ? "Mức giảm (%)" : "Mức giảm (đ)"}>
-                <Input type="number" min={1} max={form.discountType === "PERCENT" ? 100 : undefined} value={form.discountValue} onChange={set("discountValue")} disabled={locked} required />
+                <Input type="number" min={1} max={form.discountType === "PERCENT" ? 100 : 9999999999} value={form.discountValue} onChange={set("discountValue")} disabled={locked} required />
               </Field>
               {form.discountType === "PERCENT" && (
                 <Field label="Giảm tối đa (đ)"><Input type="number" min={1} value={form.maxDiscountAmount} onChange={set("maxDiscountAmount")} placeholder="Không giới hạn" /></Field>
@@ -153,7 +165,7 @@ export default function VoucherPage() {
                 </NativeSelect>
               </Field>
               <Field label="Bắt đầu"><Input type="datetime-local" value={form.startAt} onChange={set("startAt")} required /></Field>
-              <Field label="Kết thúc"><Input type="datetime-local" value={form.endAt} onChange={set("endAt")} required /></Field>
+              <Field label="Kết thúc"><Input type="datetime-local" value={form.endAt} min={form.startAt || undefined} onChange={set("endAt")} required /></Field>
               <Field label="Tổng lượt"><Input type="number" min={1} value={form.usageLimit} onChange={set("usageLimit")} placeholder="Không giới hạn" /></Field>
               <Field label="Lượt mỗi khách"><Input type="number" min={1} value={form.usageLimitPerCustomer} onChange={set("usageLimitPerCustomer")} required /></Field>
             </div>
@@ -161,7 +173,7 @@ export default function VoucherPage() {
             {locked && <p className="text-sm text-muted-foreground">Mã đã có lượt dùng nên không đổi được mã, mức giảm và phạm vi.</p>}
             <ErrorAlert error={error} />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={submitting}>{editing ? "Lưu thay đổi" : "Tạo mã"}</Button>
+              <Button type="submit" disabled={submitting}>{submitting ? "Đang lưu..." : editing ? "Lưu thay đổi" : "Tạo mã"}</Button>
               {editing && <Button type="button" variant="outline" onClick={reset}>Hủy sửa</Button>}
             </div>
           </form>
@@ -169,6 +181,7 @@ export default function VoucherPage() {
       </Card>
 
       <ErrorAlert error={loadError} className="mb-4" />
+      <Saved text={notice} className="mb-4" />
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
           <TableHeader>
@@ -205,10 +218,10 @@ export default function VoucherPage() {
                   <TableCell className="sticky right-0 w-0 bg-card">
                     <div className="flex gap-2">
                       <Button variant="outline" size="icon-sm" aria-label="Sửa" title="Sửa" onClick={() => startEdit(v)}><Pencil /></Button>
-                      <Button variant="outline" size="icon-sm" aria-label={v.status === "ACTIVE" ? "Ngừng mã" : "Bật lại"} title={v.status === "ACTIVE" ? "Ngừng mã" : "Bật lại"} onClick={() => toggle(v)}><Power /></Button>
-                      <Button variant="outline" size="icon-sm" aria-label="Lượt dùng" title="Lượt dùng" aria-expanded={openId === v.id} onClick={() => setOpenId(openId === v.id ? null : v.id)}><History /></Button>
+                      <Button variant="outline" size="icon-sm" aria-label={v.status === "ACTIVE" ? "Ngừng mã" : "Bật lại"} title={v.status === "ACTIVE" ? "Ngừng mã" : "Bật lại"} disabled={busyId === v.id} onClick={() => toggle(v)}><Power /></Button>
+                      <Button variant="outline" size="icon-sm" aria-label="Lượt dùng" title="Lượt dùng" aria-expanded={openId === v.id} onClick={() => { setUsages(null); setOpenId(openId === v.id ? null : v.id); }}><History /></Button>
                       {v.usedCount === 0 && !stats[v.id]?.releasedCount && (
-                        <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" onClick={() => remove(v)}><Trash2 /></Button>
+                        <Button variant="destructive" size="icon-sm" aria-label="Xóa" title="Xóa" disabled={busyId === v.id} onClick={() => remove(v)}><Trash2 /></Button>
                       )}
                     </div>
                   </TableCell>
@@ -216,7 +229,7 @@ export default function VoucherPage() {
                 {openId === v.id && (
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableCell colSpan={8} className="whitespace-normal">
-                      {usages.length === 0 ? <p className="text-muted-foreground">Chưa có đơn nào dùng mã này.</p> : (
+                      {usages === null ? <p className="text-muted-foreground">Đang tải lượt dùng…</p> : usages.length === 0 ? <p className="text-muted-foreground">Chưa có đơn nào dùng mã này.</p> : (
                         <ul className="grid gap-1 tabular-nums">
                           {usages.map((u) => (
                             <li key={u.id}>

@@ -40,4 +40,18 @@ public class OrderExpiryJob {
             }
         }
     }
+
+    /** Lab 05 C.4: nhắc khách thanh toán trước khi hết hạn (ví sau 10 phút, chuyển khoản sau 20h), mỗi đơn nhắc 1 lần. */
+    @Scheduled(fixedDelay = 60_000)
+    public void remindPayment() {
+        LocalDateTime now = LocalDateTime.now();
+        var due = repository.findPaymentReminderDue(PaymentMethod.E_WALLET, now.minusMinutes(10), PaymentMethod.BANK_TRANSFER, now.minusHours(20));
+        for (Long id : due) {
+            try {
+                service.remindPaymentIfDue(id);
+            } catch (RuntimeException e) {
+                log.warn("Chưa nhắc thanh toán được đơn #{}: {}", id, e.getMessage()); // cờ vẫn null, phút sau thử lại
+            }
+        }
+    }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -7,6 +7,7 @@ import { useCart } from "../context/CartContext";
 import { inventoryService } from "../services/inventoryService";
 import { formatPrice } from "../utils/format";
 import Field from "./admin/Field";
+import Saved from "./admin/Saved";
 
 /**
  * Chọn biến thể size/màu + số lượng rồi thêm vào giỏ. Dùng ở ProductCard và trang chi tiết.
@@ -64,16 +65,16 @@ export default function VariantPicker({ product }) {
           <Input
             type="number"
             min="1"
-            max={max}
+            max={Math.min(max ?? 100, 100)}
             value={quantity}
             onChange={(e) => { setQuantity(e.target.value); setAdded(false); }}
           />
         </Field>
       </div>
-      <Button onClick={handleAdd} disabled={!variant || quantity < 1 || (max != null && quantity > max)}>
+      <Button onClick={handleAdd} disabled={!variant || quantity < 1 || quantity > Math.min(max ?? 100, 100)}>
         <ShoppingBag />Thêm vào giỏ
       </Button>
-      {added && <p className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check className="size-4" />Đã thêm vào giỏ</p>}
+      {added && <Saved text="Đã thêm vào giỏ" />}
     </div>
   );
 }

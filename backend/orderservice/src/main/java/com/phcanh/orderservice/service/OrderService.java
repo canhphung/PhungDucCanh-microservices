@@ -468,6 +468,23 @@ public class OrderService {
     }
 
     /**
+     * Job nhắc thanh toán: khóa đơn, còn cần nhắc thì đặt cờ và gửi message trong cùng transaction.
+     * RabbitMQ lỗi => ném ra, rollback cờ, lần chạy sau nhắc lại.
+     */
+    @Transactional
+    public void remindPaymentIfDue(Long id) {
+        Order order = lock(id);
+        if (!needsPaymentReminder(order)) return; // khách vừa thanh toán / đã nhắc / đơn đã hủy
+        order.setPaymentRemindedAt(LocalDateTime.now());
+        orderEventProducer.paymentReminder(order.getId(), order.getCustomerId());
+        repository.save(order);
+    }
+
+    static boolean needsPaymentReminder(Order order) {
+        return order.getStatus() == OrderStatus.PENDING && order.getPaidAt() == null && order.getPaymentRemindedAt() == null;
+    }
+
+    /**
      * Return báo đã duyệt trả hàng: cộng returnedQuantity, trả hết mọi dòng thì đơn -> RETURNED.
      * Gọi lại cùng returnRequestId => trả đơn hiện tại, không cộng lần hai.
      */

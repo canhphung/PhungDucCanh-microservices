@@ -12,6 +12,7 @@ import { RETURN_STATUS, RETURN_TYPE } from "../../utils/returnStatus";
 import ErrorAlert from "../../components/admin/ErrorAlert";
 import Field from "../../components/admin/Field";
 import PageHeader from "../../components/admin/PageHeader";
+import Saved from "../../components/admin/Saved";
 import Pagination from "../../components/admin/Pagination";
 import StatusChip from "../../components/admin/StatusChip";
 
@@ -31,6 +32,7 @@ export default function ReturnAdminPage() {
   const [rejecting, setRejecting] = useState(null);
   const [note, setNote] = useState("");
   const [rejectError, setRejectError] = useState(null);
+  const [notice, setNotice] = useState("");
 
   const load = () => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
@@ -40,11 +42,13 @@ export default function ReturnAdminPage() {
   // Đổi bộ lọc thì về trang đầu
   const applyFilter = (patch) => { setFilter({ ...filter, ...patch }); setPage(0); };
 
-  async function run(id, action) {
+  async function run(id, action, text) {
     setBusyId(id);
+    setNotice("");
     try {
       await action();
       setError(null);
+      setNotice(text);
       setRetryIds((s) => { const n = new Set(s); n.delete(id); return n; });
     } catch (err) {
       setError(getApiError(err));
@@ -57,7 +61,7 @@ export default function ReturnAdminPage() {
 
   function approve(r) {
     const what = r.type === "RETURN" ? `hoàn ${formatPrice(r.refundAmount)} và nhập lại kho` : "nhập lại giày cũ và xuất size mới";
-    if (confirm(`Duyệt yêu cầu #${r.id}: ${what}?`)) run(r.id, () => returnService.approve(r.id));
+    if (confirm(`Duyệt yêu cầu #${r.id}: ${what}?`)) run(r.id, () => returnService.approve(r.id), `Đã duyệt yêu cầu #${r.id}`);
   }
 
   function openReject(r) {
@@ -69,8 +73,10 @@ export default function ReturnAdminPage() {
   async function handleReject(e) {
     e.preventDefault();
     setBusyId(rejecting.id);
+    setNotice("");
     try {
       await returnService.reject(rejecting.id, note.trim());
+      setNotice(`Đã từ chối yêu cầu #${rejecting.id}`);
       setRejecting(null);
       setError(null);
       load();
@@ -107,6 +113,7 @@ export default function ReturnAdminPage() {
         </Field>
       </div>
       <ErrorAlert error={error} className="mb-4" />
+      <Saved text={notice} className="mb-4" />
 
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_td]:align-top [&_th]:px-4">
@@ -141,7 +148,7 @@ export default function ReturnAdminPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusChip tone={STATUS_TONE[r.status]}>{RETURN_STATUS[r.status]}</StatusChip>
                     {r.status === "PENDING" && (
-                      <Button size="sm" disabled={busyId === r.id} onClick={() => run(r.id, () => returnService.receive(r.id))}>Đã nhận hàng</Button>
+                      <Button size="sm" disabled={busyId === r.id} onClick={() => run(r.id, () => returnService.receive(r.id), `Đã ghi nhận nhận hàng yêu cầu #${r.id}`)}>Đã nhận hàng</Button>
                     )}
                     {(r.status === "RECEIVED" || (r.status === "APPROVED" && retryIds.has(r.id))) && (
                       <Button size="sm" disabled={busyId === r.id} onClick={() => approve(r)}>{r.status === "APPROVED" ? "Duyệt lại" : "Duyệt"}</Button>
@@ -184,7 +191,7 @@ export default function ReturnAdminPage() {
                 <ErrorAlert error={rejectError} />
               </div>
               <SheetFooter>
-                <Button type="submit" variant="destructive" disabled={busyId === rejecting.id || !note.trim()}>Từ chối</Button>
+                <Button type="submit" variant="destructive" disabled={busyId === rejecting.id || !note.trim()}>{busyId === rejecting.id ? "Đang gửi..." : "Từ chối"}</Button>
                 <Button type="button" variant="outline" onClick={() => setRejecting(null)}>Hủy</Button>
               </SheetFooter>
             </form>
