@@ -105,7 +105,7 @@ public class ProductService {
 
         ProductImage image = new ProductImage();
         image.setImageUrl(data.imageUrl().trim());
-        image.setProduct(product); // gán quan hệ bằng code (vì field product bị @JsonIgnore)
+        image.setProduct(product);
         ProductImage saved = imageRepository.save(image);
         return new ProductResponse.Image(saved.getId(), saved.getImageUrl());
     }

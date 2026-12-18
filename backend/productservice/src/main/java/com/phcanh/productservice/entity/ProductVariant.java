@@ -1,6 +1,5 @@
 package com.phcanh.productservice.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -64,7 +63,6 @@ public class ProductVariant {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "product_id")
-    @JsonIgnore
     private Product product;
 
     // Giá bán thực tế: có giá riêng thì dùng, không thì lấy giá mẫu giày

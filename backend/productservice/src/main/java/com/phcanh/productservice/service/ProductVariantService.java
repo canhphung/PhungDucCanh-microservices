@@ -72,7 +72,7 @@ public class ProductVariantService {
 
         ProductVariant variant = new ProductVariant();
         copyFields(variant, data);
-        variant.setProduct(product); // gán quan hệ bằng code (field product bị @JsonIgnore)
+        variant.setProduct(product);
         return VariantResponse.from(repository.save(variant));
     }
 

@@ -1,6 +1,5 @@
 package com.phcanh.productservice.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -32,10 +31,7 @@ public class ProductImage {
     @Column(name = "image_url", nullable = false, length = 500)
     private String imageUrl;
 
-    // @JsonIgnore: khi trả JSON sẽ bỏ qua field này,
-    // tránh vòng lặp vô hạn product -> images -> product -> images ...
     @ManyToOne(optional = false)
     @JoinColumn(name = "product_id")
-    @JsonIgnore
     private Product product;
 }

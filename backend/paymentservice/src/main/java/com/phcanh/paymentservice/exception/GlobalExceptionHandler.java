@@ -60,12 +60,6 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối đến Service phụ thuộc");
     }
 
-    // 503 - Service phụ thuộc lỗi, kèm message riêng (vd "Không kiểm tra được mã giảm giá, vui lòng thử lại")
-    @ExceptionHandler(ServiceUnavailableException.class)
-    public ResponseEntity<Map<String, Object>> handleUnavailable(ServiceUnavailableException e) {
-        return build(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
-    }
-
     // 400/404/409 từ Service khác: chuyển tiếp nguyên message (và errors) để khách đọc được,
     // vd "Không tìm thấy biến thể id = 9", "Không tìm thấy địa chỉ"
     @ExceptionHandler(HttpClientErrorException.class)
