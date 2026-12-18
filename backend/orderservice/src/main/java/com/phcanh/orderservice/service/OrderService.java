@@ -269,6 +269,8 @@ public class OrderService {
             if (voucherCode != null) releaseVoucherQuietly(saved.getId(), voucherCode, request.customerId());
             throw reserveFailed;
         }
+        // Customer gửi thông báo đặt hàng bất đồng bộ (gửi sau khi commit, đơn rollback thì không gửi)
+        orderEventProducer.created(saved.getId(), saved.getCustomerId());
         log.info("Tạo đơn #{} khách {} tổng {} ({})", saved.getId(), saved.getCustomerId(), saved.getTotalAmount(), saved.getPaymentMethod());
         return toResponse(saved);
     }
@@ -398,7 +400,7 @@ public class OrderService {
         }
         if (status == OrderStatus.SHIPPING) {
             // Inventory xuất kho bất đồng bộ qua RabbitMQ (gửi sau khi commit), Inventory tắt cũng không chặn giao hàng
-            orderEventProducer.shipping(order.getId());
+            orderEventProducer.shipping(order.getId(), order.getCustomerId());
         }
         log.info("Đơn #{}: {} -> {}", id, order.getStatus(), status);
         order.setStatus(status);
@@ -422,7 +424,7 @@ public class OrderService {
             case CANCELLED -> {
                 // Hủy lại = gửi lại lệnh trả kho (release idempotent; lần trước RabbitMQ lẫn Inventory có thể cùng lỗi,
                 // hoặc message đã vào DLQ) và thử trả lượt mã lần nữa (lần trước Promotion có thể đang tắt)
-                orderEventProducer.cancelled(order.getId(), order.getCancelReason());
+                orderEventProducer.cancelled(order.getId(), order.getCustomerId(), order.getCancelReason());
                 if (order.getVoucherCode() != null) {
                     releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
                 }
@@ -444,7 +446,7 @@ public class OrderService {
         }
         // Trả hàng về kho bất đồng bộ qua RabbitMQ (gửi sau khi commit; Inventory tắt thì message chờ trong queue).
         // Promotion lỗi thì vẫn hủy; bấm hủy lại để trả lượt mã
-        orderEventProducer.cancelled(order.getId(), reasonOf(request, customerId));
+        orderEventProducer.cancelled(order.getId(), order.getCustomerId(), reasonOf(request, customerId));
         if (order.getVoucherCode() != null) {
             releaseVoucherQuietly(order.getId(), order.getVoucherCode(), order.getCustomerId());
         }

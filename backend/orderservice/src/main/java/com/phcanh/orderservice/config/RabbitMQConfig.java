@@ -52,6 +52,42 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(inventoryOrderQueue()).to(orderExchange()).with(RK_CANCELLED);
     }
 
+    // ===== Lab 05 câu C: Customer gửi thông báo đặt hàng / giao hàng / hủy đơn =====
+    public static final String RK_CREATED = "order.created";
+    public static final String NOTIFICATION_QUEUE = "customer.notification.queue";
+    public static final String NOTIFICATION_DLQ = "customer.notification.dlq";
+
+    @Bean
+    public Queue customerNotificationQueue() {
+        return QueueBuilder.durable(NOTIFICATION_QUEUE)
+                .deadLetterExchange(ORDER_DLX).deadLetterRoutingKey(NOTIFICATION_DLQ).build();
+    }
+
+    @Bean
+    public Binding notificationCreatedBinding() {
+        return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_CREATED);
+    }
+
+    @Bean
+    public Binding notificationShippingBinding() {
+        return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_SHIPPING);
+    }
+
+    @Bean
+    public Binding notificationCancelledBinding() {
+        return BindingBuilder.bind(customerNotificationQueue()).to(orderExchange()).with(RK_CANCELLED);
+    }
+
+    @Bean
+    public Queue customerNotificationDlq() {
+        return QueueBuilder.durable(NOTIFICATION_DLQ).build();
+    }
+
+    @Bean
+    public Binding notificationDlqBinding() {
+        return BindingBuilder.bind(customerNotificationDlq()).to(orderDeadLetterExchange()).with(NOTIFICATION_DLQ);
+    }
+
     @Bean
     public DirectExchange orderDeadLetterExchange() {
         return new DirectExchange(ORDER_DLX, true, false);

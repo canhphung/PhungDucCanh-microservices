@@ -42,6 +42,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
+        <!-- RabbitMQ: nhận sự kiện đơn hàng từ Order để gửi thông báo cho khách -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
 
         <!-- Chỉ dùng BCrypt để băm mật khẩu, chưa bật Spring Security (JWT làm buổi sau) -->
         <dependency>

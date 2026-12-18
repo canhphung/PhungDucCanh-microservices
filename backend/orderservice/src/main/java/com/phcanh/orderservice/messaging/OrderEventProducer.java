@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDateTime;
 
 /**
- * Báo Inventory xuất kho / trả kho qua RabbitMQ thay vì gọi REST và chờ.
+ * Báo Inventory xuất kho / trả kho qua RabbitMQ thay vì gọi REST và chờ; Customer nhận cùng sự kiện để thông báo khách.
  * Chỉ gửi SAU KHI transaction của đơn commit: đơn rollback thì không có message "ma".
  */
 @Component
@@ -30,15 +30,24 @@ public class OrderEventProducer {
         this.inventoryClient = inventoryClient;
     }
 
-    public void shipping(Long orderId) {
-        afterCommit(new OrderEvent(orderId, "SHIPPING", null, LocalDateTime.now()), RabbitMQConfig.RK_SHIPPING);
+    /** Đặt hàng: chỉ để Customer gửi thông báo, Inventory không nhận (đã giữ hàng qua REST). */
+    public void created(Long orderId, Long customerId) {
+        afterCommit(new OrderEvent(orderId, customerId, "CREATED", null, LocalDateTime.now()), RabbitMQConfig.RK_CREATED);
     }
 
-    public void cancelled(Long orderId, String reason) {
-        afterCommit(new OrderEvent(orderId, "CANCELLED", reason, LocalDateTime.now()), RabbitMQConfig.RK_CANCELLED);
+    public void shipping(Long orderId, Long customerId) {
+        afterCommit(new OrderEvent(orderId, customerId, "SHIPPING", null, LocalDateTime.now()), RabbitMQConfig.RK_SHIPPING);
+    }
+
+    public void cancelled(Long orderId, Long customerId, String reason) {
+        afterCommit(new OrderEvent(orderId, customerId, "CANCELLED", reason, LocalDateTime.now()), RabbitMQConfig.RK_CANCELLED);
     }
 
     private void afterCommit(OrderEvent event, String routingKey) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            send(event, routingKey); // không có transaction: gửi luôn
+            return;
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -52,6 +61,11 @@ public class OrderEventProducer {
             rabbitTemplate.convertAndSend(RabbitMQConfig.ORDER_EXCHANGE, routingKey, event);
             log.info("Đã gửi {} cho đơn #{}", routingKey, event.orderId());
         } catch (AmqpException brokerDown) {
+            if ("CREATED".equals(event.eventType())) {
+                // Thông báo đặt hàng chỉ là best-effort, không có đường REST dự phòng
+                log.warn("Không gửi được thông báo đặt hàng đơn #{} ({})", event.orderId(), brokerDown.getMessage());
+                return;
+            }
             // RabbitMQ không kết nối được: gọi thẳng Inventory (đồng bộ) để hàng không bị giữ mãi.
             // shortcut: cả RabbitMQ và Inventory cùng lỗi thì đơn hủy: bấm hủy lại; đơn giao: gọi tay
             // POST /api/reservations/ORDER/{id}/commit bên Inventory. Dùng Outbox table nếu cần chắc chắn
