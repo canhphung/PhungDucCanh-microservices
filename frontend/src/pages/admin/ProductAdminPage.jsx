@@ -30,6 +30,9 @@ export default function ProductAdminPage() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [q, setQ] = useState("");
+  const kw = q.trim().toLowerCase();
+  const shown = kw ? products?.filter((p) => `${p.name} ${p.brandName} ${p.categoryName}`.toLowerCase().includes(kw)) : products;
 
   const load = () => productService.getAll().then(setProducts).catch((e) => { setProducts((l) => l ?? []); setError(getApiError(e)); });
 
@@ -139,6 +142,7 @@ export default function ProductAdminPage() {
         </CardContent>
       </Card>
 
+      <Input type="search" placeholder="Tìm theo tên, thương hiệu, loại" aria-label="Tìm kiếm" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 sm:max-w-xs" />
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
           <TableHeader>
@@ -149,7 +153,7 @@ export default function ProductAdminPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {products?.map((p) => (
+            {shown?.map((p) => (
               <TableRow key={p.id}>
                 <TableCell className="tabular-nums max-sm:hidden">{p.id}</TableCell>
                 <TableCell className="font-medium">{p.name}</TableCell>
@@ -170,6 +174,7 @@ export default function ProductAdminPage() {
           </TableBody>
         </Table>
         {!products && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải mẫu giày…</p>}
+        {q.trim() && shown?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Không tìm thấy kết quả phù hợp.</p>}
         {products?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có mẫu giày nào. Thêm mẫu đầu tiên bằng form phía trên.</p>}
       </Card>
     </>

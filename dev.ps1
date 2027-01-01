@@ -1,4 +1,4 @@
-﻿# Runs the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
+﻿# Runs discovery-server, the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
 #   dev                  start whatever is not running, then open the dashboard
 #   dev order product    start only the named apps ("frontend" for the web app)
 #   dev status           print the status once
@@ -8,7 +8,7 @@ param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names)
 
 $root = $PSScriptRoot
 $logs = Join-Path $root 'logs'
-$apps = [ordered]@{ product = 8081; order = 8082; customer = 8083; inventory = 8084
+$apps = [ordered]@{ discovery = 8761; product = 8081; order = 8082; customer = 8083; inventory = 8084
                     payment = 8085; promotion = 8086; return = 8087; frontend = 5173 }
 $appNames = @($apps.Keys)   # not $names: PowerShell variables are case-insensitive, it would overwrite the $Names parameter
 $infra = [ordered]@{ MariaDB = 3306; PostgreSQL = 5432; RabbitMQ = 5672 }
@@ -74,7 +74,7 @@ function Start-App($name) {
         $dir = Join-Path $root 'frontend'
         $cmd = if (Test-Path "$dir\node_modules") { 'npm run dev' } else { 'npm install && npm run dev' }
     } else {
-        $dir = Join-Path $root "backend\${name}service"
+        $dir = Join-Path $root "backend\$(if ($name -eq 'discovery') { 'discovery-server' } else { "${name}service" })"
         # Explicit .\mvnw.cmd: with NoDefaultCurrentDirectoryInExePath set, cmd does not look in the current folder
         $cmd = '.\mvnw.cmd spring-boot:run'
     }
@@ -316,7 +316,7 @@ try {
         if (-not [object]::ReferenceEquals($info, $shown)) {
             $shown = $info; $dirty = $true
             # Open the browser once, when the frontend is up and nothing is still starting
-            if ($browserPending -and $info.apps[7].state -eq 'UP' -and -not ($info.apps | Where-Object { $_.state -eq 'STARTING' })) {
+            if ($browserPending -and ($info.apps | Where-Object { $_.name -eq 'frontend' }).state -eq 'UP' -and -not ($info.apps | Where-Object { $_.state -eq 'STARTING' })) {
                 Start-Process 'http://localhost:5173'
                 $browserPending = $false
             }
@@ -336,7 +336,7 @@ try {
             $ch = "$($k.KeyChar)".ToLower()
             if ($k.Key -eq 'UpArrow') { $sel = ($sel + $appNames.Count - 1) % $appNames.Count }
             elseif ($k.Key -eq 'DownArrow') { $sel = ($sel + 1) % $appNames.Count }
-            elseif ($ch -match '^[1-8]$') { $sel = [int]$ch - 1 }
+            elseif ($ch -match '^[1-9]$') { $sel = [int]$ch - 1 }
             elseif ($k.Key -eq 'Enter') { Show-Log $n; $size = '' }
             elseif ($ch -eq 'r' -or $ch -eq 's') {
                 $mine = Get-Ours

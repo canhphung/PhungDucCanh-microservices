@@ -3,7 +3,8 @@ package com.phcanh.orderservice;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+// Tắt Eureka: test không được đăng ký (rồi hủy đăng ký) đè lên service đang chạy thật
+@SpringBootTest(properties = "eureka.client.enabled=false")
 class OrderserviceApplicationTests {
 
 	@Test

@@ -34,6 +34,7 @@ export default function StockPage() {
   const [stocks, setStocks] = useState(null);
   const [products, setProducts] = useState([]);
   const [lowOnly, setLowOnly] = useState(false);
+  const [q, setQ] = useState("");
   const [form, setForm] = useState({ action: "import", variantId: params.get("variantId") ?? "", amount: "", note: "" });
   const [history, setHistory] = useState(null); // PageResponse lịch sử nhập/xuất
   const [histFilter, setHistFilter] = useState({ type: "", from: "", to: "" });
@@ -69,7 +70,9 @@ export default function StockPage() {
     if (field === "variantId") setHistPage(0);
   };
   const current = stocks?.find((s) => s.variantId === Number(form.variantId));
-  const rows = lowOnly ? stocks?.filter((s) => s.available <= s.lowStockThreshold) : stocks;
+  const kw = q.trim().toLowerCase();
+  const rows = stocks?.filter((s) => (!lowOnly || s.available <= s.lowStockThreshold)
+    && (!kw || `${s.productName} ${s.sku} ${s.size} ${s.color}`.toLowerCase().includes(kw)));
   const action = ACTIONS[form.action];
 
   function pick(variantId, nextAction = form.action) {
@@ -150,6 +153,7 @@ export default function StockPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold tracking-tight">Tồn kho theo size</h2>
+        <Input type="search" placeholder="Tìm theo tên giày, SKU, size, màu" aria-label="Tìm kiếm" value={q} onChange={(e) => setQ(e.target.value)} className="sm:max-w-xs" />
         <Label className="w-fit">
           <Checkbox checked={lowOnly} onCheckedChange={(v) => setLowOnly(v === true)} />
           Chỉ size sắp hết
@@ -192,7 +196,7 @@ export default function StockPage() {
         {stocks === null && !loadError && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải tồn kho…</p>}
         {rows?.length === 0 && (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-            {lowOnly ? "Không có size nào chạm ngưỡng cảnh báo." : "Chưa có tồn kho. Chọn một size ở form trên để nhập kho lần đầu."}
+            {kw ? "Không tìm thấy kết quả phù hợp." : lowOnly ? "Không có size nào chạm ngưỡng cảnh báo." : "Chưa có tồn kho. Chọn một size ở form trên để nhập kho lần đầu."}
           </p>
         )}
       </Card>

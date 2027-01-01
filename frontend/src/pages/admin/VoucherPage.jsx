@@ -42,6 +42,10 @@ export default function VoucherPage() {
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState("");
+  const [q, setQ] = useState("");
+
+  const kw = q.trim().toLowerCase();
+  const shown = kw ? vouchers?.filter((v) => `${v.code} ${v.name}`.toLowerCase().includes(kw)) : vouchers;
 
   const load = () => {
     promotionService.getAll().then(setVouchers).catch((e) => setLoadError(getApiError(e)));
@@ -182,6 +186,7 @@ export default function VoucherPage() {
 
       <ErrorAlert error={loadError} className="mb-4" />
       <Saved text={notice} className="mb-4" />
+      <Input type="search" placeholder="Tìm theo mã hoặc tên chương trình" aria-label="Tìm kiếm" value={q} onChange={(e) => setQ(e.target.value)} className="mb-4 sm:max-w-xs" />
       <Card className="py-0">
         <Table className="[&_td]:px-4 [&_th]:px-4">
           <TableHeader>
@@ -193,7 +198,7 @@ export default function VoucherPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {vouchers?.map((v) => (
+            {shown?.map((v) => (
               <Fragment key={v.id}>
                 <TableRow data-state={editing?.id === v.id ? "selected" : undefined}>
                   <TableCell>
@@ -247,6 +252,7 @@ export default function VoucherPage() {
           </TableBody>
         </Table>
         {vouchers === null && !loadError && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Đang tải mã giảm giá…</p>}
+        {q.trim() && shown?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Không tìm thấy kết quả phù hợp.</p>}
         {vouchers?.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Chưa có mã nào. Tạo mã đầu tiên ở form trên.</p>}
       </Card>
     </>
