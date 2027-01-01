@@ -5372,31 +5372,31 @@
   "variable": [
     {
       "key": "productUrl",
-      "value": "http://localhost:8081"
+      "value": "http://localhost:8080"
     },
     {
       "key": "orderUrl",
-      "value": "http://localhost:8082"
+      "value": "http://localhost:8080"
     },
     {
       "key": "customerUrl",
-      "value": "http://localhost:8083"
+      "value": "http://localhost:8080"
     },
     {
       "key": "inventoryUrl",
-      "value": "http://localhost:8084"
+      "value": "http://localhost:8080"
     },
     {
       "key": "paymentUrl",
-      "value": "http://localhost:8085"
+      "value": "http://localhost:8080"
     },
     {
       "key": "promotionUrl",
-      "value": "http://localhost:8086"
+      "value": "http://localhost:8080"
     },
     {
       "key": "returnUrl",
-      "value": "http://localhost:8087"
+      "value": "http://localhost:8080"
     },
     {
       "key": "categoryId",

@@ -5,7 +5,7 @@ File: `LTW3-ShoeShop.postman_collection.json` (Postman Collection v2.1), có 200
 ## Import
 
 1. Mở Postman, chọn **Import**, kéo file `LTW3-ShoeShop.postman_collection.json` vào.
-2. Bật đủ 7 service (`start-all.bat` hoặc `dev.bat`), cùng PostgreSQL và RabbitMQ.
+2. Bật `discovery-server`, `api-gateway` và đủ 7 service (`dev.bat`), cùng MariaDB, PostgreSQL và RabbitMQ.
 
 ## Chạy bằng Collection Runner
 
@@ -25,14 +25,14 @@ Khách hàng, đơn hàng và mẫu giày test vẫn còn lại vì service khô
 
 | Biến | Mặc định |
 |---|---|
-| `productUrl` | http://localhost:8081 |
-| `orderUrl` | http://localhost:8082 |
-| `customerUrl` | http://localhost:8083 |
-| `inventoryUrl` | http://localhost:8084 |
-| `paymentUrl` | http://localhost:8085 |
-| `promotionUrl` | http://localhost:8086 |
-| `returnUrl` | http://localhost:8087 |
+| `productUrl` | http://localhost:8080 |
+| `orderUrl` | http://localhost:8080 |
+| `customerUrl` | http://localhost:8080 |
+| `inventoryUrl` | http://localhost:8080 |
+| `paymentUrl` | http://localhost:8080 |
+| `promotionUrl` | http://localhost:8080 |
+| `returnUrl` | http://localhost:8080 |
 
 Các biến còn lại (`productId`, `variantId`, `customerId`, `o2Id`, `r1Id`, `refundId`...) để trống và được script test gán bằng
-`pm.collectionVariables.set(...)` trong lúc chạy. Chạy service ở cổng khác thì sửa biến `...Url` tương ứng.
+`pm.collectionVariables.set(...)` trong lúc chạy. Mọi request đi qua API Gateway (8080). Muốn gọi thẳng một service thì sửa biến `...Url` tương ứng, vd `productUrl` = http://localhost:8081.
 Mật khẩu trong collection là mật khẩu test, không phải tài khoản thật.

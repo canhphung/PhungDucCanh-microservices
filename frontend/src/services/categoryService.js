@@ -1,9 +1,9 @@
-import { productApi } from "./api";
+import { api } from "./api";
 
 export const categoryService = {
-  getAll: async () => (await productApi.get("/categories")).data,
-  getById: async (id) => (await productApi.get(`/categories/${id}`)).data,
-  create: async (data) => (await productApi.post("/categories", data)).data,
-  update: async (id, data) => (await productApi.put(`/categories/${id}`, data)).data,
-  remove: async (id) => productApi.delete(`/categories/${id}`),
+  getAll: async () => (await api.get("/categories")).data,
+  getById: async (id) => (await api.get(`/categories/${id}`)).data,
+  create: async (data) => (await api.post("/categories", data)).data,
+  update: async (id, data) => (await api.put(`/categories/${id}`, data)).data,
+  remove: async (id) => api.delete(`/categories/${id}`),
 };

@@ -1,4 +1,4 @@
-import { customerApi } from "./api";
+import { api } from "./api";
 
 const KEY = "user";
 
@@ -18,9 +18,9 @@ function save(customer) {
  */
 export const authService = {
   getCurrentUser: () => JSON.parse(localStorage.getItem(KEY) || "null"),
-  login: async (email, password) => save((await customerApi.post("/customers/login", { email, password })).data),
+  login: async (email, password) => save((await api.post("/customers/login", { email, password })).data),
   // data: { email, password, fullName, phone }; đăng ký xong đăng nhập luôn
-  register: async (data) => save((await customerApi.post("/customers/register", data)).data),
+  register: async (data) => save((await api.post("/customers/register", data)).data),
   logout: () => localStorage.removeItem(KEY),
   isAdmin: () => authService.getCurrentUser()?.role === "ADMIN",
   save,

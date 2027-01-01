@@ -1,4 +1,4 @@
-﻿# Runs discovery-server, the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
+﻿# Runs discovery-server, api-gateway, the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
 #   dev                  start whatever is not running, then open the dashboard
 #   dev order product    start only the named apps ("frontend" for the web app)
 #   dev status           print the status once
@@ -8,8 +8,9 @@ param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names)
 
 $root = $PSScriptRoot
 $logs = Join-Path $root 'logs'
-$apps = [ordered]@{ discovery = 8761; product = 8081; order = 8082; customer = 8083; inventory = 8084
+$apps = [ordered]@{ discovery = 8761; gateway = 8080; product = 8081; order = 8082; customer = 8083; inventory = 8084
                     payment = 8085; promotion = 8086; return = 8087; frontend = 5173 }
+$dirs = @{ discovery = 'discovery-server'; gateway = 'api-gateway' }   # the others are <name>service
 $appNames = @($apps.Keys)   # not $names: PowerShell variables are case-insensitive, it would overwrite the $Names parameter
 $infra = [ordered]@{ MariaDB = 3306; PostgreSQL = 5432; RabbitMQ = 5672 }
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -74,7 +75,7 @@ function Start-App($name) {
         $dir = Join-Path $root 'frontend'
         $cmd = if (Test-Path "$dir\node_modules") { 'npm run dev' } else { 'npm install && npm run dev' }
     } else {
-        $dir = Join-Path $root "backend\$(if ($name -eq 'discovery') { 'discovery-server' } else { "${name}service" })"
+        $dir = Join-Path $root "backend\$(if ($dirs[$name]) { $dirs[$name] } else { "${name}service" })"
         # Explicit .\mvnw.cmd: with NoDefaultCurrentDirectoryInExePath set, cmd does not look in the current folder
         $cmd = '.\mvnw.cmd spring-boot:run'
     }
@@ -336,7 +337,7 @@ try {
             $ch = "$($k.KeyChar)".ToLower()
             if ($k.Key -eq 'UpArrow') { $sel = ($sel + $appNames.Count - 1) % $appNames.Count }
             elseif ($k.Key -eq 'DownArrow') { $sel = ($sel + 1) % $appNames.Count }
-            elseif ($ch -match '^[1-9]$') { $sel = [int]$ch - 1 }
+            elseif ($ch -match '^[0-9]$') { $sel = ([int]$ch + 9) % 10 }   # 0 = 10th app
             elseif ($k.Key -eq 'Enter') { Show-Log $n; $size = '' }
             elseif ($ch -eq 'r' -or $ch -eq 's') {
                 $mine = Get-Ours
