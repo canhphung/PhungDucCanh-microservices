@@ -1,6 +1,6 @@
-﻿# Runs discovery-server, api-gateway, the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
+﻿# Runs discovery-server, config-server, api-gateway, the 7 services + frontend in the background and monitors them in one window. Call via dev.bat:
 #   dev                  start whatever is not running, then open the dashboard
-#   dev order product    start only the named apps ("frontend" for the web app)
+#   dev order product    start only the named apps plus discovery + config ("frontend" for the web app)
 #   dev status           print the status once
 #   dev stop             stop the apps started by dev
 # Each app logs to logs\<name>.log
@@ -8,9 +8,9 @@ param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names)
 
 $root = $PSScriptRoot
 $logs = Join-Path $root 'logs'
-$apps = [ordered]@{ discovery = 8761; gateway = 8080; product = 8081; order = 8082; customer = 8083; inventory = 8084
+$apps = [ordered]@{ discovery = 8761; config = 8888; gateway = 8080; product = 8081; order = 8082; customer = 8083; inventory = 8084
                     payment = 8085; promotion = 8086; return = 8087; frontend = 5173 }
-$dirs = @{ discovery = 'discovery-server'; gateway = 'api-gateway' }   # the others are <name>service
+$dirs = @{ discovery = 'discovery-server'; config = 'config-server'; gateway = 'api-gateway' }   # the others are <name>service
 $appNames = @($apps.Keys)   # not $names: PowerShell variables are case-insensitive, it would overwrite the $Names parameter
 $infra = [ordered]@{ MariaDB = 3306; PostgreSQL = 5432; RabbitMQ = 5672 }
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -80,6 +80,19 @@ function Start-App($name) {
         $cmd = '.\mvnw.cmd spring-boot:run'
     }
     Start-Process cmd.exe -ArgumentList "/c $cmd > `"$logs\$name.log`" 2>&1" -WorkingDirectory $dir -WindowStyle Hidden | Out-Null
+}
+
+# Services read their config from config-server at startup and exit if it is not up yet
+function Wait-Core {
+    for ($i = 0; ; $i++) {   # no time limit: the first run may still be downloading Maven dependencies
+        $open = (Get-PortSignature) -split ','
+        $missing = @('discovery', 'config' | Where-Object { $open -notcontains "$($apps[$_])" })
+        if (-not $missing.Count) { return }
+        if ($i -eq 0) { Write-Host "Waiting for $($missing -join ' + ')..." }
+        $ours = Get-Ours
+        if ($missing | Where-Object { -not $ours.ContainsKey($_) }) { return }   # it died: go on, the dashboard shows why
+        Start-Sleep -Milliseconds 500
+    }
 }
 
 function Stop-Tree($procId) { cmd /c "taskkill /pid $procId /t /f >nul 2>&1" }   # /t: also kills the java/node children
@@ -262,6 +275,9 @@ $targets = if ($Names) { @($Names | ForEach-Object { $_.ToLower() }) } else { $a
 foreach ($t in $targets) {
     if (-not $apps.Contains($t)) { Write-Host "[?] Unknown app '$t'. Choose from: $($appNames -join ' ')"; return }
 }
+if ($targets | Where-Object { $_ -notin 'discovery', 'config', 'frontend' }) {
+    $targets = @('discovery', 'config') + @($targets | Where-Object { $_ -notin 'discovery', 'config' })
+}
 # The dashboard needs a real keyboard + window; check before starting apps so none are left orphaned in the background
 try { [void][Console]::KeyAvailable; [void][Console]::WindowWidth } catch {
     Write-Host 'The dashboard needs an interactive terminal window. From scripts, use: dev status / dev stop'
@@ -272,7 +288,9 @@ $ours = Get-Ours
 # Fresh logs each run: drop logs of apps not running under dev (running ones still write to theirs)
 foreach ($n in $appNames) { if (-not $ours.ContainsKey($n)) { Remove-Item "$logs\$n.log" -ErrorAction SilentlyContinue } }
 $started = New-Object System.Collections.ArrayList
+$waited = $false
 foreach ($t in $targets) {
+    if (-not $waited -and $t -notin 'discovery', 'config', 'frontend') { Wait-Core; $waited = $true }
     if (-not $listen.ContainsKey($apps[$t]) -and -not $ours.ContainsKey($t)) { Start-App $t; [void]$started.Add($t) }
 }
 $browserPending = $started -contains 'frontend'

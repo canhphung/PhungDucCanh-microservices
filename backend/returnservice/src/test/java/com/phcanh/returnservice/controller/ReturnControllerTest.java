@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Kiểm tra GlobalExceptionHandler trả đúng status + body {timestamp, status, message, errors?}. */
-@WebMvcTest(ReturnController.class)
+@WebMvcTest(value = ReturnController.class, properties = "config.optional=optional:")
 class ReturnControllerTest {
 
     @Autowired

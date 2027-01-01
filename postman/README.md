@@ -5,7 +5,7 @@ File: `LTW3-ShoeShop.postman_collection.json` (Postman Collection v2.1), có 200
 ## Import
 
 1. Mở Postman, chọn **Import**, kéo file `LTW3-ShoeShop.postman_collection.json` vào.
-2. Bật `discovery-server`, `api-gateway` và đủ 7 service (`dev.bat`), cùng MariaDB, PostgreSQL và RabbitMQ.
+2. Bật `discovery-server`, `config-server`, `api-gateway` và đủ 7 service (`dev.bat`), cùng MariaDB, PostgreSQL và RabbitMQ.
 
 ## Chạy bằng Collection Runner
 

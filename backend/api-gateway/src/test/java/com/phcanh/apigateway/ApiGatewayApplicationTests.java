@@ -7,7 +7,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 // Tắt Eureka: không có instance nào, đủ để kiểm tra route, CORS và thông báo lỗi của Gateway
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"eureka.client.enabled=false", "config.optional=optional:"})
 class ApiGatewayApplicationTests {
 
     @LocalServerPort
